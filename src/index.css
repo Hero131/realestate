@@ -1,5 +1,168 @@
 @import "tailwindcss";
 
-body {
-  @apply bg-stone-50 text-stone-900 antialiased;
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --color-bg: #FAF8F5;
+  --color-surface: #FFFFFF;
+  --color-ink: #1A1A1A;
+  --color-muted: #4B5563;
+  --color-border: #E5E0D8;
+  --color-primary: #14315C;
+  --color-primary-hover: #0F2647;
+  --color-whatsapp: #0E7A4B;
+  --color-whatsapp-hover: #0B633D;
+  --color-danger: #B42318;
+  --color-danger-bg: #FEF3F2;
+  --color-draft-ink: #8A5A00;
+  --color-draft-bg: #FFF4D6;
+  --color-published-ink: #0E7A4B;
+  --color-published-bg: #E6F4EC;
+
+  --radius-card: 16px;
+  --radius-control: 14px;
+
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+:root {
+  --bg: #FAF8F5;
+  --surface: #FFFFFF;
+  --ink: #1A1A1A;
+  --muted: #4B5563;
+  --border: #E5E0D8;
+  --primary: #14315C;
+  --primary-hover: #0F2647;
+  --whatsapp: #0E7A4B;
+  --whatsapp-hover: #0B633D;
+  --danger: #B42318;
+  --danger-bg: #FEF3F2;
+  --draft-ink: #8A5A00;
+  --draft-bg: #FFF4D6;
+  --published-ink: #0E7A4B;
+  --published-bg: #E6F4EC;
+  --radius-card: 16px;
+  --radius-control: 14px;
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.08);
+  --tap-min: 52px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 18px;
+    line-height: 1.5;
+    background-color: var(--bg);
+    color: var(--ink);
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.5;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    font-size: max(18px, 1rem);
+    line-height: 1.4;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [tabindex] {
+    outline: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.pressable {
+  transition: transform 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #ECE8E1 25%, #F6F3EE 50%, #ECE8E1 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Type scale helpers (never below 16px) */
+.text-price {
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.text-price-lg {
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.text-title {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.text-body {
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 400;
+}
+
+.text-meta {
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pressable,
+  .pressable:active:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
+
+  .skeleton-shimmer {
+    animation: none;
+    background: #ECE8E1;
+  }
 }
