@@ -1,8 +1,14 @@
 import { supabase } from '@/lib/supabase'
 import type { NearbyAmenity, Property, PropertyImage } from '@/types/database'
 
+export type CatalogAmenity = Pick<
+  NearbyAmenity,
+  'id' | 'name' | 'category' | 'travel_time' | 'sort_order'
+>
+
 export type CatalogProperty = Property & {
   property_images: Pick<PropertyImage, 'id' | 'public_url' | 'sort_order' | 'alt_text'>[]
+  nearby_amenities?: CatalogAmenity[]
 }
 
 export type PropertyDetails = CatalogProperty & {
@@ -28,7 +34,7 @@ export async function fetchPublishedProperties(
   const { data, error } = await supabase
     .from('properties')
     .select(
-      '*, property_images(id, public_url, sort_order, alt_text)',
+      '*, property_images(id, public_url, sort_order, alt_text), nearby_amenities(id, name, category, travel_time, sort_order)',
     )
     .eq('broker_id', brokerId)
     .eq('status', 'published')
@@ -106,5 +112,31 @@ export function filterProperties(
     }
 
     return true
+  })
+}
+
+export function isPinnedProperty(
+  property: Pick<Property, 'featured_rank'>,
+): boolean {
+  const rank = property.featured_rank
+  return rank != null && rank >= 1 && rank <= 3
+}
+
+export function sortByFeaturedRank<T extends Pick<Property, 'featured_rank' | 'updated_at' | 'created_at'>>(
+  properties: T[],
+): T[] {
+  return [...properties].sort((a, b) => {
+    const aPinned = isPinnedProperty(a)
+    const bPinned = isPinnedProperty(b)
+
+    if (aPinned && bPinned) {
+      return (a.featured_rank as number) - (b.featured_rank as number)
+    }
+    if (aPinned) return -1
+    if (bPinned) return 1
+
+    const aTime = Date.parse(a.updated_at || a.created_at || '') || 0
+    const bTime = Date.parse(b.updated_at || b.created_at || '') || 0
+    return bTime - aTime
   })
 }

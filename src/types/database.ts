@@ -131,6 +131,7 @@ export type Database = {
           broker_id: string
           bullet_facts: string[]
           created_at: string
+          featured_rank: number | null
           id: string
           is_featured: boolean
           location: string
@@ -149,6 +150,7 @@ export type Database = {
           broker_id: string
           bullet_facts?: string[]
           created_at?: string
+          featured_rank?: number | null
           id?: string
           is_featured?: boolean
           location: string
@@ -167,6 +169,7 @@ export type Database = {
           broker_id?: string
           bullet_facts?: string[]
           created_at?: string
+          featured_rank?: number | null
           id?: string
           is_featured?: boolean
           location?: string

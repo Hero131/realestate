@@ -1,19 +1,67 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ContactButtons } from '@/components/customer/ContactButtons'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useOutletContext, useParams } from 'react-router-dom'
+import type { CustomerOutletContext } from '@/components/customer/CustomerLayout'
+import {
+  AmenityIcon,
+  AreaIcon,
+  BackIcon,
+  BedIcon,
+  CarIcon,
+  CheckIcon,
+  CloseIcon,
+  PhoneIcon,
+  PinIcon,
+  ShareIcon,
+} from '@/components/customer/PropertyIcons'
+import {
+  Button,
+  buttonClasses,
+  Card,
+  Chip,
+  EmptyState,
+  Skeleton,
+  StatusBadge,
+} from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
-import { amenityCategoryLabel, propertyTypeLabel } from '@/lib/customer'
-import { formatPrice } from '@/lib/constants'
-import { fetchPropertyDetails, type PropertyDetails } from '@/lib/properties'
+import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
+import {
+  fetchPropertyDetails,
+  isPinnedProperty,
+  type PropertyDetails,
+} from '@/lib/properties'
+import { getPropertyTypeMeta, PropertyTypeIcon } from '@/lib/propertyTypes'
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
-  const { broker, basePath } = useTenant()
+  const { basePath } = useTenant()
+  const { broker, setLightboxOpen, setWhatsappMessage } =
+    useOutletContext<CustomerOutletContext>()
   const catalogPath = basePath || '/'
+
   const [property, setProperty] = useState<PropertyDetails | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeImageIndex, setActiveImageIndex] = useState(0)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const galleryRef = useRef<HTMLDivElement>(null)
+  const lightboxRef = useRef<HTMLDivElement>(null)
+
+  const updateLightbox = useCallback(
+    (open: boolean) => {
+      setIsLightboxOpen(open)
+      setLightboxOpen(open)
+    },
+    [setLightboxOpen],
+  )
+
+  useEffect(() => {
+    return () => {
+      setLightboxOpen(false)
+      setWhatsappMessage(null)
+    }
+  }, [setLightboxOpen, setWhatsappMessage])
 
   useEffect(() => {
     if (!broker?.id || !id) return
@@ -35,12 +83,14 @@ export function PropertyDetailsPage() {
           setError('Property not found.')
         } else {
           setProperty(data)
-          setActiveImageIndex(0)
+          setActiveIndex(0)
         }
       } catch (err) {
         if (!active) return
         setProperty(null)
-        setError(err instanceof Error ? err.message : 'Could not load property.')
+        setError(
+          err instanceof Error ? err.message : 'Could not load property.',
+        )
       } finally {
         if (active) setLoading(false)
       }
@@ -51,126 +101,368 @@ export function PropertyDetailsPage() {
     return () => {
       active = false
     }
-  }, [broker, id])
+  }, [broker, id, reloadKey])
 
-  if (loading) {
-    return <p className="text-xl text-stone-600">Loading property…</p>
+  useEffect(() => {
+    if (!property) {
+      setWhatsappMessage(null)
+      return
+    }
+    const priceText = formatPrice(property.price_min, property.price_max)
+    const shareUrl = propertyShareUrl(basePath, property.id)
+    setWhatsappMessage(
+      `Hi, I'm interested in ${property.title} (${priceText}) in ${property.location}. ${shareUrl}`,
+    )
+  }, [property, basePath, setWhatsappMessage])
+
+  useEffect(() => {
+    if (!isLightboxOpen) return
+
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    requestAnimationFrame(() => {
+      const container = lightboxRef.current
+      if (container) {
+        container.scrollLeft = activeIndex * container.clientWidth
+      }
+    })
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        updateLightbox(false)
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [isLightboxOpen, activeIndex, updateLightbox])
+
+  function handleGalleryScroll(container: HTMLDivElement) {
+    if (container.clientWidth <= 0) return
+    const nextIndex = Math.round(container.scrollLeft / container.clientWidth)
+    if (property && nextIndex >= 0 && nextIndex < property.property_images.length) {
+      setActiveIndex(nextIndex)
+    }
   }
 
-  if (error || !property || !broker) {
+  async function handleShare() {
+    if (!property) return
+    const priceText = formatPrice(property.price_min, property.price_max)
+    const url = propertyShareUrl(basePath, property.id)
+    const text = `${property.title} (${priceText}) in ${property.location}`
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: property.title, text, url })
+        return
+      } catch {
+        // User cancelled or share failed; fall back to WhatsApp share
+      }
+    }
+
+    const waShare = new URL('https://wa.me/')
+    waShare.searchParams.set('text', `${text}\n${url}`)
+    window.open(waShare.toString(), '_blank', 'noopener,noreferrer')
+  }
+
+  if (loading) {
     return (
-      <div className="space-y-4">
-        <Link to={catalogPath} className="text-lg text-stone-600 hover:text-stone-900">
-          ← Back to listings
-        </Link>
-        <p className="text-xl text-stone-600">{error ?? 'Property not found.'}</p>
+      <div className="mx-auto max-w-3xl space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-[52px] w-28 rounded-[14px]" />
+          <Skeleton className="h-[52px] w-28 rounded-[14px]" />
+        </div>
+        <Skeleton className="aspect-[4/3] w-full rounded-[16px]" />
+        <Card className="space-y-3">
+          <Skeleton className="h-9 w-44" />
+          <Skeleton className="h-7 w-3/4" />
+          <Skeleton className="h-5 w-1/2" />
+        </Card>
       </div>
     )
   }
 
-  const activeImage = property.property_images[activeImageIndex]
-  const whatsappMessage = `Hi, I am interested in ${property.title} in ${property.location}.`
+  if (error || !property) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-5">
+        <Link
+          to={catalogPath}
+          className={buttonClasses({ variant: 'outline', size: 'lg' })}
+        >
+          <BackIcon className="h-5 w-5" />
+          <span>Back</span>
+        </Link>
+
+        <EmptyState
+          title={error === 'Property not found.' ? 'Property not found' : 'Could not load property'}
+          message={error ?? 'This listing may have been removed.'}
+          action={
+            error && error !== 'Property not found.' ? (
+              <Button variant="primary" onClick={() => setReloadKey((k) => k + 1)}>
+                Retry
+              </Button>
+            ) : (
+              <Link
+                to={catalogPath}
+                className={buttonClasses({ variant: 'primary', size: 'lg' })}
+              >
+                Back to listings
+              </Link>
+            )
+          }
+        />
+      </div>
+    )
+  }
+
+  const images = property.property_images
+  const typeMeta = getPropertyTypeMeta(property.property_type)
+  const pinned = isPinnedProperty(property)
+  const callHref = buildCallLink(broker.phone)
+
+  const keyFacts: { label: string; value: string; icon: 'bed' | 'size' | 'car' | 'type' }[] = []
+  if (property.bedrooms != null && property.bedrooms > 0) {
+    keyFacts.push({ label: 'Bedrooms', value: `${property.bedrooms} BHK`, icon: 'bed' })
+  }
+  if (property.size_label?.trim()) {
+    keyFacts.push({ label: 'Size', value: property.size_label.trim(), icon: 'size' })
+  }
+  if (property.parking != null && property.parking > 0) {
+    keyFacts.push({
+      label: 'Parking',
+      value: `${property.parking} ${property.parking === 1 ? 'space' : 'spaces'}`,
+      icon: 'car',
+    })
+  }
+  keyFacts.push({ label: 'Type', value: typeMeta.label, icon: 'type' })
 
   return (
-    <div className="space-y-8">
-      <Link to={catalogPath} className="inline-block text-lg text-stone-600 hover:text-stone-900">
-        ← Back to listings
-      </Link>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          to={catalogPath}
+          className={buttonClasses({ variant: 'outline', size: 'lg' })}
+        >
+          <BackIcon className="h-5 w-5" />
+          <span>Back</span>
+        </Link>
 
-      <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-        <div className="aspect-[4/3] bg-stone-200">
-          {activeImage ? (
-            <img
-              src={activeImage.public_url}
-              alt={activeImage.alt_text ?? property.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-xl text-stone-500">
-              No photo
+        <Button variant="outline" size="lg" onClick={handleShare}>
+          <ShareIcon className="h-5 w-5" />
+          <span>Share</span>
+        </Button>
+      </div>
+
+      <Card padding="none" className="relative overflow-hidden">
+        {images.length > 0 ? (
+          <>
+            <div
+              ref={galleryRef}
+              onScroll={(event) => handleGalleryScroll(event.currentTarget)}
+              className="flex snap-x snap-mandatory overflow-x-auto"
+            >
+              {images.map((image, index) => (
+                <button
+                  key={image.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveIndex(index)
+                    updateLightbox(true)
+                  }}
+                  aria-label={`View photo ${index + 1} full screen`}
+                  className="aspect-[4/3] w-full shrink-0 snap-center bg-[#ECE8E1]"
+                >
+                  <img
+                    src={image.public_url}
+                    alt={image.alt_text ?? `${property.title} photo ${index + 1}`}
+                    loading={index === 0 ? 'eager' : 'lazy'}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
             </div>
-          )}
-        </div>
 
-        {property.property_images.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto p-4">
-            {property.property_images.map((image, index) => (
-              <button
+            <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-[#1A1A1A]/80 px-3 py-1 text-[16px] font-semibold leading-none text-white">
+              {activeIndex + 1}/{images.length}
+            </span>
+          </>
+        ) : (
+          <div
+            className={`flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 ${typeMeta.tintClass}`}
+          >
+            <PropertyTypeIcon type={property.property_type} className="h-12 w-12" />
+            <span className="text-[18px] font-medium">No photo</span>
+          </div>
+        )}
+      </Card>
+
+      <Card padding="lg" className="space-y-4">
+        <p className="text-price-lg text-[var(--primary)]">
+          {formatPrice(property.price_min, property.price_max)}
+        </p>
+
+        <h1 className="text-[24px] font-extrabold leading-tight text-[var(--ink)] sm:text-[28px]">
+          {property.title}
+        </h1>
+
+        <p className="flex items-start gap-2 text-[18px] text-[var(--muted)]">
+          <PinIcon className="mt-0.5 h-5 w-5 shrink-0" />
+          <span>{property.location}</span>
+        </p>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Chip>
+            <PropertyTypeIcon type={property.property_type} className="h-4 w-4 text-[var(--primary)]" />
+            <span>{typeMeta.shortLabel}</span>
+          </Chip>
+          {pinned && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-3 py-1.5 text-[16px] font-semibold leading-none text-white">
+              <span aria-hidden="true">★</span>
+              <span>Featured</span>
+            </span>
+          )}
+          <StatusBadge status={property.status} />
+        </div>
+      </Card>
+
+      <Card padding="lg">
+        <h2 className="text-[20px] font-bold text-[var(--ink)]">Key facts</h2>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          {keyFacts.map((fact) => (
+            <div
+              key={fact.label}
+              className="flex items-start gap-3 rounded-[14px] bg-[#F6F3EE] p-3.5"
+            >
+              <span className="mt-0.5 text-[var(--primary)]">
+                {fact.icon === 'bed' && <BedIcon className="h-5 w-5" />}
+                {fact.icon === 'size' && <AreaIcon className="h-5 w-5" />}
+                {fact.icon === 'car' && <CarIcon className="h-5 w-5" />}
+                {fact.icon === 'type' && (
+                  <PropertyTypeIcon type={property.property_type} className="h-5 w-5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[16px] font-medium leading-tight text-[var(--muted)]">
+                  {fact.label}
+                </p>
+                <p className="mt-1 break-words text-[18px] font-bold leading-snug text-[var(--ink)]">
+                  {fact.value}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {property.bullet_facts.length > 0 && (
+        <Card padding="lg">
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">Highlights</h2>
+          <ul className="mt-4 space-y-3 text-[18px] text-[var(--ink)]">
+            {property.bullet_facts.map((fact) => (
+              <li key={fact} className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--published-bg)] text-[var(--published-ink)]">
+                  <CheckIcon className="h-4 w-4" />
+                </span>
+                <span>{fact}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {property.nearby_amenities.length > 0 && (
+        <Card padding="lg">
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">Nearby</h2>
+          <ul className="mt-3 divide-y divide-[var(--border)]">
+            {property.nearby_amenities.map((amenity) => (
+              <li
+                key={amenity.id}
+                className="flex items-center justify-between gap-3 py-3 text-[18px]"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F3EFE8] text-[var(--primary)]">
+                    <AmenityIcon category={amenity.category} className="h-5 w-5" />
+                  </span>
+                  <span className="truncate font-medium text-[var(--ink)]">
+                    {amenity.name}
+                  </span>
+                </div>
+                <span className="shrink-0 text-[16px] font-semibold text-[var(--muted)]">
+                  {amenity.travel_time}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <Card padding="lg">
+        <h2 className="text-[20px] font-bold text-[var(--ink)]">Listed by</h2>
+        <p className="mt-2 text-[20px] font-extrabold text-[var(--primary)]">
+          {broker.company_name}
+        </p>
+        {broker.phone && (
+          <div className="mt-3">
+            {callHref ? (
+              <a
+                href={callHref}
+                className="pressable inline-flex min-h-[52px] items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[#F6F3EE] px-4 py-2.5 text-[18px] font-semibold text-[var(--primary)] hover:bg-[#ECE8E1]"
+              >
+                <PhoneIcon className="h-5 w-5 shrink-0" />
+                <span>{broker.phone}</span>
+              </a>
+            ) : (
+              <p className="text-[18px] text-[var(--muted)]">{broker.phone}</p>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {isLightboxOpen && images.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Property photos"
+          className="fixed inset-0 z-50 flex flex-col bg-black"
+        >
+          <div className="flex items-center justify-between px-4 py-3 text-white">
+            <span className="rounded-full bg-white/15 px-3 py-1.5 text-[16px] font-semibold">
+              {activeIndex + 1}/{images.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => updateLightbox(false)}
+              aria-label="Close full-screen photos"
+              className="pressable inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            >
+              <CloseIcon className="h-7 w-7" />
+            </button>
+          </div>
+
+          <div
+            ref={lightboxRef}
+            onScroll={(event) => handleGalleryScroll(event.currentTarget)}
+            className="flex flex-1 snap-x snap-mandatory items-center overflow-x-auto"
+          >
+            {images.map((image, index) => (
+              <div
                 key={image.id}
-                type="button"
-                onClick={() => setActiveImageIndex(index)}
-                className={`h-20 w-28 shrink-0 overflow-hidden rounded-xl border-2 ${
-                  index === activeImageIndex
-                    ? 'border-stone-900'
-                    : 'border-stone-200'
-                }`}
+                className="flex h-full w-full shrink-0 snap-center items-center justify-center p-2"
               >
                 <img
                   src={image.public_url}
                   alt={image.alt_text ?? `${property.title} photo ${index + 1}`}
-                  loading="lazy"
-                  className="h-full w-full object-cover"
+                  className="max-h-full max-w-full object-contain"
                 />
-              </button>
+              </div>
             ))}
           </div>
-        )}
-      </div>
-
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-        <h1 className="text-3xl font-semibold text-stone-900 sm:text-4xl">
-          {property.title}
-        </h1>
-
-        <p className="mt-3 text-3xl font-semibold text-stone-900">
-          {formatPrice(property.price_min, property.price_max)}
-        </p>
-
-        <p className="mt-3 text-2xl text-stone-700">{property.location}</p>
-
-        <ul className="mt-6 space-y-2 text-xl text-stone-700">
-          <li>{propertyTypeLabel(property.property_type)}</li>
-          {property.size_label && <li>{property.size_label}</li>}
-          {property.bedrooms != null && <li>{property.bedrooms} bedrooms</li>}
-          {property.parking != null && <li>{property.parking} parking</li>}
-        </ul>
-
-        {property.bullet_facts.length > 0 && (
-          <div className="mt-8 border-t border-stone-100 pt-6">
-            <h2 className="text-2xl font-semibold text-stone-900">Key facts</h2>
-            <ul className="mt-4 space-y-2 text-xl text-stone-700">
-              {property.bullet_facts.map((fact) => (
-                <li key={fact}>• {fact}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {property.nearby_amenities.length > 0 && (
-          <div className="mt-8 border-t border-stone-100 pt-6">
-            <h2 className="text-2xl font-semibold text-stone-900">Nearby</h2>
-            <ul className="mt-4 space-y-3 text-xl text-stone-700">
-              {property.nearby_amenities.map((amenity) => (
-                <li key={amenity.id}>
-                  • {amenityCategoryLabel(amenity.category)} – {amenity.travel_time}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
-
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-        <h2 className="text-2xl font-semibold text-stone-900">Contact broker</h2>
-        <p className="mt-2 text-xl text-stone-600">
-          Speak with {broker.company_name} about this property.
-        </p>
-        <ContactButtons
-          broker={broker}
-          whatsappMessage={whatsappMessage}
-          className="mt-6"
-        />
-      </section>
+        </div>
+      )}
     </div>
   )
 }

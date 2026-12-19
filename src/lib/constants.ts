@@ -1,11 +1,9 @@
-export const PROPERTY_TYPES = [
-  { value: 'apartment', label: 'Apartment' },
-  { value: 'house', label: 'House' },
-  { value: 'villa', label: 'Villa' },
-  { value: 'plot', label: 'Plot' },
-  { value: 'commercial', label: 'Commercial' },
-  { value: 'other', label: 'Other' },
-] as const
+import { PROPERTY_TYPE_LIST, type PropertyTypeValue } from '@/lib/propertyTypes'
+
+export const PROPERTY_TYPES = PROPERTY_TYPE_LIST.map((item) => ({
+  value: item.value,
+  label: item.label,
+}))
 
 export const PROPERTY_STATUSES = [
   { value: 'draft', label: 'Draft' },
@@ -13,7 +11,7 @@ export const PROPERTY_STATUSES = [
   { value: 'unpublished', label: 'Unpublished' },
 ] as const
 
-export type PropertyType = (typeof PROPERTY_TYPES)[number]['value']
+export type PropertyType = PropertyTypeValue
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number]['value']
 
 export function formatPrice(priceMin: number | null, priceMax: number | null): string {

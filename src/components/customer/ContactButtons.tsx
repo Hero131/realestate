@@ -1,5 +1,6 @@
-import { telHref, whatsappHref } from '@/lib/customer'
+import { buildCallLink, buildWhatsAppLink } from '@/lib/format'
 import type { TenantBroker } from '@/lib/tenant'
+import { PhoneIcon, WhatsAppIcon } from '@/components/customer/PropertyIcons'
 
 type ContactButtonsProps = {
   broker: TenantBroker
@@ -12,20 +13,21 @@ export function ContactButtons({
   whatsappMessage,
   className = '',
 }: ContactButtonsProps) {
-  const callLink = telHref(broker.phone)
-  const chatLink = whatsappHref(broker.whatsapp, whatsappMessage)
+  const callLink = buildCallLink(broker.phone)
+  const chatLink = buildWhatsAppLink(broker.whatsapp, whatsappMessage)
 
   return (
     <div className={`flex flex-col gap-3 sm:flex-row ${className}`}>
       {callLink ? (
         <a
           href={callLink}
-          className="flex flex-1 items-center justify-center rounded-2xl bg-stone-900 px-6 py-4 text-xl font-semibold text-white hover:bg-stone-800"
+          className="pressable flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-[14px] bg-[var(--primary)] px-5 py-3 text-[18px] font-semibold text-white hover:bg-[var(--primary-hover)]"
         >
-          Call
+          <PhoneIcon className="h-5 w-5 shrink-0" />
+          <span>Call</span>
         </a>
       ) : (
-        <span className="flex flex-1 items-center justify-center rounded-2xl bg-stone-200 px-6 py-4 text-xl font-medium text-stone-500">
+        <span className="flex min-h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#ECE8E1] px-5 py-3 text-[18px] font-medium text-[var(--muted)]">
           Call unavailable
         </span>
       )}
@@ -35,12 +37,13 @@ export function ContactButtons({
           href={chatLink}
           target="_blank"
           rel="noreferrer"
-          className="flex flex-1 items-center justify-center rounded-2xl border-2 border-green-600 bg-green-600 px-6 py-4 text-xl font-semibold text-white hover:bg-green-700"
+          className="pressable flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-[14px] bg-[var(--whatsapp)] px-5 py-3 text-[18px] font-semibold text-white hover:bg-[var(--whatsapp-hover)]"
         >
-          WhatsApp
+          <WhatsAppIcon className="h-5 w-5 shrink-0" />
+          <span>WhatsApp</span>
         </a>
       ) : (
-        <span className="flex flex-1 items-center justify-center rounded-2xl border-2 border-stone-200 px-6 py-4 text-xl font-medium text-stone-500">
+        <span className="flex min-h-[52px] flex-1 items-center justify-center rounded-[14px] bg-[#ECE8E1] px-5 py-3 text-[18px] font-medium text-[var(--muted)]">
           WhatsApp unavailable
         </span>
       )}
