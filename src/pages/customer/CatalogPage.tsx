@@ -18,6 +18,27 @@ import {
   type CatalogProperty,
 } from '@/lib/properties'
 
+function applyCatalogFilters(
+  list: CatalogProperty[],
+  selectedType: string,
+  budgetPreset: string,
+  location: string,
+): CatalogProperty[] {
+  const isAbove2Cr = budgetPreset === 'above_2cr'
+  const baseFiltered = filterProperties(list, {
+    propertyType: selectedType,
+    location,
+    maxBudget: isAbove2Cr ? '' : budgetPreset,
+  })
+
+  if (!isAbove2Cr) return baseFiltered
+
+  return baseFiltered.filter((property) => {
+    const high = property.price_max ?? property.price_min
+    return high != null && high > 20_000_000
+  })
+}
+
 export function CatalogPage() {
   const { broker, setPropertyCount, setLightboxOpen, setWhatsappMessage } =
     useOutletContext<CustomerOutletContext>()
@@ -48,7 +69,8 @@ export function CatalogPage() {
         const data = await fetchPublishedProperties(brokerId)
         if (active) {
           setProperties(data)
-          setPropertyCount(data.length)
+          const availableCount = data.filter((p) => p.availability !== 'sold').length
+          setPropertyCount(availableCount)
         }
       } catch (err) {
         if (active) {
@@ -70,23 +92,31 @@ export function CatalogPage() {
     }
   }, [broker, reloadKey, setPropertyCount])
 
-  const filteredAndSorted = useMemo(() => {
-    const isAbove2Cr = budgetPreset === 'above_2cr'
-    const baseFiltered = filterProperties(properties, {
-      propertyType: selectedType,
-      location,
-      maxBudget: isAbove2Cr ? '' : budgetPreset,
-    })
+  const inStockAll = useMemo(
+    () => properties.filter((p) => p.availability !== 'sold'),
+    [properties],
+  )
 
-    const budgetMatched = isAbove2Cr
-      ? baseFiltered.filter((property) => {
-          const high = property.price_max ?? property.price_min
-          return high != null && high > 20_000_000
-        })
-      : baseFiltered
+  const soldAll = useMemo(
+    () => properties.filter((p) => p.availability === 'sold'),
+    [properties],
+  )
 
-    return sortByFeaturedRank(budgetMatched)
-  }, [properties, selectedType, budgetPreset, location])
+  const filteredInStock = useMemo(
+    () =>
+      sortByFeaturedRank(
+        applyCatalogFilters(inStockAll, selectedType, budgetPreset, location),
+      ),
+    [inStockAll, selectedType, budgetPreset, location],
+  )
+
+  const filteredSold = useMemo(
+    () =>
+      [...applyCatalogFilters(soldAll, selectedType, budgetPreset, location)].sort(
+        (a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at),
+      ),
+    [soldAll, selectedType, budgetPreset, location],
+  )
 
   const clearFilters = useCallback(() => {
     setSelectedType('')
@@ -100,11 +130,11 @@ export function CatalogPage() {
     <div className="space-y-6">
       {!loading && !error && properties.length > 0 && (
         <PropertyFilters
-          properties={properties}
+          properties={inStockAll}
           selectedType={selectedType}
           budgetPreset={budgetPreset}
           location={location}
-          resultCount={filteredAndSorted.length}
+          resultCount={filteredInStock.length}
           onTypeChange={setSelectedType}
           onBudgetChange={setBudgetPreset}
           onLocationChange={setLocation}
@@ -135,18 +165,18 @@ export function CatalogPage() {
         />
       )}
 
-      {!loading && !error && filteredAndSorted.length === 0 && (
+      {!loading && !error && filteredInStock.length === 0 && (
         <EmptyState
           icon={<PinIcon className="h-6 w-6" />}
           title="No properties match."
           message={
-            properties.length === 0
+            inStockAll.length === 0
               ? 'New listings will appear here soon.'
               : 'Clear filters or call the broker to ask about more options.'
           }
           action={
             <>
-              {properties.length > 0 && (
+              {inStockAll.length > 0 && (
                 <Button variant="primary" onClick={clearFilters}>
                   Clear filters
                 </Button>
@@ -164,11 +194,30 @@ export function CatalogPage() {
         />
       )}
 
-      {!loading && !error && filteredAndSorted.length > 0 && (
+      {!loading && !error && filteredInStock.length > 0 && (
         <section className="grid gap-4 md:grid-cols-2 min-[1100px]:grid-cols-3">
-          {filteredAndSorted.map((property) => (
+          {filteredInStock.map((property) => (
             <PropertyCard key={property.id} property={property} />
           ))}
+        </section>
+      )}
+
+      {!loading && !error && filteredSold.length > 0 && (
+        <section className="space-y-4 pt-4">
+          <div className="flex items-baseline justify-between gap-2 border-t border-[var(--border)] pt-5">
+            <h2 className="text-[20px] font-bold text-[var(--muted)]">
+              Sold properties
+            </h2>
+            <span className="text-[16px] font-semibold text-[var(--muted)]">
+              {filteredSold.length}
+            </span>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 min-[1100px]:grid-cols-3">
+            {filteredSold.map((property) => (
+              <PropertyCard key={property.id} property={property} />
+            ))}
+          </div>
         </section>
       )}
     </div>

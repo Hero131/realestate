@@ -3,8 +3,8 @@ import { Outlet } from 'react-router-dom'
 import { useTenant } from '@/contexts/TenantContext'
 import type { TenantBroker } from '@/lib/tenant'
 import { buildCallLink, buildWhatsAppLink } from '@/lib/format'
-import { PhoneIcon, WhatsAppIcon } from '@/components/customer/PropertyIcons'
-import { EmptyState } from '@/components/ui'
+import { PhoneIcon, PlayIcon, WhatsAppIcon } from '@/components/customer/PropertyIcons'
+import { buttonClasses, EmptyState } from '@/components/ui'
 
 export const DEFAULT_CATALOG_WHATSAPP_MESSAGE =
   "Hi, I saw your properties on your website. I'd like to know more."
@@ -108,7 +108,20 @@ export function CustomerLayout() {
         <Outlet context={outletContext} />
       </main>
 
-      <footer className="mx-auto max-w-6xl px-4 pt-4 text-center sm:px-6">
+      <footer className="mx-auto max-w-6xl space-y-4 px-4 pt-6 text-center sm:px-6">
+        {broker.youtube_url && (
+          <div>
+            <a
+              href={broker.youtube_url}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClasses({ variant: 'outline', size: 'lg' })}
+            >
+              <PlayIcon className="h-5 w-5 shrink-0 text-[#CC0000]" />
+              <span>Watch more tours on YouTube</span>
+            </a>
+          </div>
+        )}
         <p className="text-[16px] font-medium text-[var(--muted)]">
           Listing by {broker.company_name}
         </p>

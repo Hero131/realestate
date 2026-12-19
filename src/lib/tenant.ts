@@ -4,7 +4,7 @@ import type { Broker } from '@/types/database'
 
 export type TenantBroker = Pick<
   Broker,
-  'id' | 'company_name' | 'phone' | 'whatsapp' | 'slug'
+  'id' | 'company_name' | 'phone' | 'whatsapp' | 'slug' | 'youtube_url'
 >
 
 export type TenantDomain = {
@@ -51,7 +51,7 @@ export async function resolveTenantFromHostname(
 
   const { data: broker, error: brokerError } = await supabase
     .from('brokers')
-    .select('id, company_name, phone, whatsapp, slug')
+    .select('id, company_name, phone, whatsapp, slug, youtube_url')
     .eq('id', matchedDomain.broker_id)
     .maybeSingle()
 
@@ -81,7 +81,7 @@ export async function resolveTenantFromSlug(
 
   const { data: broker, error: brokerError } = await supabase
     .from('brokers')
-    .select('id, company_name, phone, whatsapp, slug')
+    .select('id, company_name, phone, whatsapp, slug, youtube_url')
     .eq('slug', slug)
     .maybeSingle()
 

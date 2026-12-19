@@ -9,8 +9,10 @@ import {
   CarIcon,
   CheckIcon,
   CloseIcon,
+  CopyIcon,
   PhoneIcon,
   PinIcon,
+  PlayIcon,
   ShareIcon,
 } from '@/components/customer/PropertyIcons'
 import {
@@ -21,6 +23,7 @@ import {
   EmptyState,
   Skeleton,
   StatusBadge,
+  Toast,
 } from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
 import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
@@ -30,6 +33,12 @@ import {
   type PropertyDetails,
 } from '@/lib/properties'
 import { getPropertyTypeMeta, PropertyTypeIcon } from '@/lib/propertyTypes'
+import {
+  parseYouTubeId,
+  youTubeEmbedUrl,
+  youTubeMaxResThumbnailUrl,
+  youTubeThumbnailUrl,
+} from '@/lib/youtube'
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
@@ -42,18 +51,34 @@ export function PropertyDetailsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [isLightboxOpen, setIsLightboxOpen] = useState(false)
+  const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false)
+  const [videoLightboxOpen, setVideoLightboxOpen] = useState(false)
+  const [thumbFallback, setThumbFallback] = useState(false)
+  const [toast, setToast] = useState<{
+    message: string
+    variant: 'success' | 'error'
+  } | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const galleryRef = useRef<HTMLDivElement>(null)
   const lightboxRef = useRef<HTMLDivElement>(null)
 
-  const updateLightbox = useCallback(
+  const anyLightboxOpen = photoLightboxOpen || videoLightboxOpen
+
+  const openPhotoLightbox = useCallback(
     (open: boolean) => {
-      setIsLightboxOpen(open)
-      setLightboxOpen(open)
+      setPhotoLightboxOpen(open)
+      setLightboxOpen(open || videoLightboxOpen)
     },
-    [setLightboxOpen],
+    [setLightboxOpen, videoLightboxOpen],
+  )
+
+  const openVideoLightbox = useCallback(
+    (open: boolean) => {
+      setVideoLightboxOpen(open)
+      setLightboxOpen(open || photoLightboxOpen)
+    },
+    [setLightboxOpen, photoLightboxOpen],
   )
 
   useEffect(() => {
@@ -73,6 +98,7 @@ export function PropertyDetailsPage() {
     async function load() {
       setLoading(true)
       setError(null)
+      setThumbFallback(false)
 
       try {
         const data = await fetchPropertyDetails(brokerId, propertyId)
@@ -110,27 +136,45 @@ export function PropertyDetailsPage() {
     }
     const priceText = formatPrice(property.price_min, property.price_max)
     const shareUrl = propertyShareUrl(basePath, property.id)
+
+    if (property.availability === 'sold') {
+      setWhatsappMessage(
+        `Property code: ${property.code} (sold). Do you have something similar? ${shareUrl}`,
+      )
+      return
+    }
+
     setWhatsappMessage(
-      `Hi, I'm interested in ${property.title} (${priceText}) in ${property.location}. ${shareUrl}`,
+      `Property code: ${property.code}. I'm interested in ${property.title} (${priceText}) in ${property.location}. ${shareUrl}`,
     )
   }, [property, basePath, setWhatsappMessage])
 
+  const videoId = parseYouTubeId(property?.video_url)
+  const hasVideo = Boolean(videoId)
+  const images = property?.property_images ?? []
+  const totalSlides = (hasVideo ? 1 : 0) + images.length
+
   useEffect(() => {
-    if (!isLightboxOpen) return
+    if (!anyLightboxOpen) return
 
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
-    requestAnimationFrame(() => {
-      const container = lightboxRef.current
-      if (container) {
-        container.scrollLeft = activeIndex * container.clientWidth
-      }
-    })
+    if (photoLightboxOpen) {
+      const photoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
+      requestAnimationFrame(() => {
+        const container = lightboxRef.current
+        if (container) {
+          container.scrollLeft = photoIndex * container.clientWidth
+        }
+      })
+    }
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        updateLightbox(false)
+        setPhotoLightboxOpen(false)
+        setVideoLightboxOpen(false)
+        setLightboxOpen(false)
       }
     }
 
@@ -139,13 +183,31 @@ export function PropertyDetailsPage() {
       document.body.style.overflow = prevOverflow
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [isLightboxOpen, activeIndex, updateLightbox])
+  }, [anyLightboxOpen, photoLightboxOpen, hasVideo, activeIndex, setLightboxOpen])
 
   function handleGalleryScroll(container: HTMLDivElement) {
     if (container.clientWidth <= 0) return
     const nextIndex = Math.round(container.scrollLeft / container.clientWidth)
-    if (property && nextIndex >= 0 && nextIndex < property.property_images.length) {
+    if (nextIndex >= 0 && nextIndex < totalSlides) {
       setActiveIndex(nextIndex)
+    }
+  }
+
+  function handlePhotoLightboxScroll(container: HTMLDivElement) {
+    if (container.clientWidth <= 0) return
+    const nextPhotoIdx = Math.round(container.scrollLeft / container.clientWidth)
+    if (nextPhotoIdx >= 0 && nextPhotoIdx < images.length) {
+      setActiveIndex(hasVideo ? nextPhotoIdx + 1 : nextPhotoIdx)
+    }
+  }
+
+  async function handleCopyCode() {
+    if (!property) return
+    try {
+      await navigator.clipboard.writeText(property.code)
+      setToast({ message: `Code ${property.code} copied`, variant: 'success' })
+    } catch {
+      setToast({ message: 'Could not copy code.', variant: 'error' })
     }
   }
 
@@ -153,7 +215,7 @@ export function PropertyDetailsPage() {
     if (!property) return
     const priceText = formatPrice(property.price_min, property.price_max)
     const url = propertyShareUrl(basePath, property.id)
-    const text = `${property.title} (${priceText}) in ${property.location}`
+    const text = `Property code: ${property.code} — ${property.title} (${priceText}) in ${property.location}`
 
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
@@ -219,10 +281,11 @@ export function PropertyDetailsPage() {
     )
   }
 
-  const images = property.property_images
   const typeMeta = getPropertyTypeMeta(property.property_type)
-  const pinned = isPinnedProperty(property)
+  const isSold = property.availability === 'sold'
+  const pinned = !isSold && isPinnedProperty(property)
   const callHref = buildCallLink(broker.phone)
+  const activePhotoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
 
   const keyFacts: { label: string; value: string; icon: 'bed' | 'size' | 'car' | 'type' }[] = []
   if (property.bedrooms != null && property.bedrooms > 0) {
@@ -242,6 +305,7 @@ export function PropertyDetailsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      {/* Top bar */}
       <div className="flex items-center justify-between gap-3">
         <Link
           to={catalogPath}
@@ -257,21 +321,70 @@ export function PropertyDetailsPage() {
         </Button>
       </div>
 
+      {/* Sold banner */}
+      {isSold && (
+        <div
+          role="status"
+          className="rounded-[14px] border border-[#FECACA] bg-[#FEF2F2] px-4 py-3.5 text-[18px] font-semibold text-[#991B1B]"
+        >
+          This property has been sold. Ask us for something similar.
+        </div>
+      )}
+
+      {/* Gallery (slide 1 = video tour if present) */}
       <Card padding="none" className="relative overflow-hidden">
-        {images.length > 0 ? (
+        {totalSlides > 0 ? (
           <>
             <div
               ref={galleryRef}
               onScroll={(event) => handleGalleryScroll(event.currentTarget)}
               className="flex snap-x snap-mandatory overflow-x-auto"
             >
+              {hasVideo && videoId && (
+                <button
+                  type="button"
+                  onClick={() => openVideoLightbox(true)}
+                  aria-label="Play property tour video"
+                  className="relative aspect-[4/3] w-full shrink-0 snap-center overflow-hidden bg-black"
+                >
+                  <img
+                    src={
+                      thumbFallback
+                        ? youTubeThumbnailUrl(videoId)
+                        : youTubeMaxResThumbnailUrl(videoId)
+                    }
+                    alt={`${property.title} video tour`}
+                    onLoad={(event) => {
+                      // YouTube returns a 120x90 grey placeholder if maxresdefault is missing
+                      if (!thumbFallback && event.currentTarget.naturalWidth <= 120) {
+                        setThumbFallback(true)
+                      }
+                    }}
+                    onError={() => {
+                      if (!thumbFallback) setThumbFallback(true)
+                    }}
+                    className={`h-full w-full object-cover ${
+                      thumbFallback ? 'scale-[1.34]' : ''
+                    } ${isSold ? 'opacity-70 grayscale' : ''}`}
+                  />
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/25">
+                    <span className="flex h-[76px] w-[76px] items-center justify-center rounded-full bg-[#CC0000] text-white shadow-[0_6px_20px_rgba(0,0,0,0.4)] ring-4 ring-white/90">
+                      <PlayIcon className="ml-1 h-9 w-9" />
+                    </span>
+                  </span>
+                  <span className="absolute top-3 left-3 rounded-full bg-[#CC0000] px-3.5 py-1.5 text-[16px] font-bold leading-none text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+                    Property Tour
+                  </span>
+                </button>
+              )}
+
               {images.map((image, index) => (
                 <button
                   key={image.id}
                   type="button"
                   onClick={() => {
-                    setActiveIndex(index)
-                    updateLightbox(true)
+                    setActiveIndex(hasVideo ? index + 1 : index)
+                    openPhotoLightbox(true)
                   }}
                   aria-label={`View photo ${index + 1} full screen`}
                   className="aspect-[4/3] w-full shrink-0 snap-center bg-[#ECE8E1]"
@@ -279,20 +392,30 @@ export function PropertyDetailsPage() {
                   <img
                     src={image.public_url}
                     alt={image.alt_text ?? `${property.title} photo ${index + 1}`}
-                    loading={index === 0 ? 'eager' : 'lazy'}
-                    className="h-full w-full object-cover"
+                    loading={index === 0 && !hasVideo ? 'eager' : 'lazy'}
+                    className={`h-full w-full object-cover ${
+                      isSold ? 'opacity-60 grayscale' : ''
+                    }`}
                   />
                 </button>
               ))}
             </div>
 
+            {isSold && (
+              <span className="pointer-events-none absolute top-3 left-3 rounded-[8px] bg-[#991B1B] px-3 py-1 text-[16px] font-extrabold leading-none tracking-wide text-white shadow-[0_2px_8px_rgba(0,0,0,0.28)]">
+                SOLD
+              </span>
+            )}
+
             <span className="pointer-events-none absolute right-3 bottom-3 rounded-full bg-[#1A1A1A]/80 px-3 py-1 text-[16px] font-semibold leading-none text-white">
-              {activeIndex + 1}/{images.length}
+              {activeIndex + 1}/{totalSlides}
             </span>
           </>
         ) : (
           <div
-            className={`flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 ${typeMeta.tintClass}`}
+            className={`flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 ${typeMeta.tintClass} ${
+              isSold ? 'opacity-60 grayscale' : ''
+            }`}
           >
             <PropertyTypeIcon type={property.property_type} className="h-12 w-12" />
             <span className="text-[18px] font-medium">No photo</span>
@@ -300,10 +423,39 @@ export function PropertyDetailsPage() {
         )}
       </Card>
 
+      {/* Primary info card */}
       <Card padding="lg" className="space-y-4">
-        <p className="text-price-lg text-[var(--primary)]">
-          {formatPrice(property.price_min, property.price_max)}
-        </p>
+        {/* Price (left) + Code pill (right) */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p
+            className={`text-price-lg ${
+              isSold ? 'text-[var(--muted)]' : 'text-[var(--primary)]'
+            }`}
+          >
+            {formatPrice(property.price_min, property.price_max)}
+          </p>
+          <span className="inline-flex h-[36px] shrink-0 items-center rounded-[10px] border-2 border-[var(--primary)] bg-[var(--surface)] px-3 text-[16px] font-bold leading-none text-[var(--primary)]">
+            {property.code}
+          </span>
+        </div>
+
+        {/* Copy code button (52px) */}
+        <Button variant="outline" size="lg" onClick={handleCopyCode}>
+          <CopyIcon className="h-5 w-5" />
+          <span>Copy code</span>
+        </Button>
+
+        {/* Full-width red video tour button */}
+        {hasVideo && (
+          <button
+            type="button"
+            onClick={() => openVideoLightbox(true)}
+            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#CC0000] px-5 text-[18px] font-bold text-white shadow-[0_2px_8px_rgba(204,0,0,0.25)] hover:bg-[#A80000]"
+          >
+            <PlayIcon className="h-5 w-5 shrink-0" />
+            <span>Watch full property tour</span>
+          </button>
+        )}
 
         <h1 className="text-[24px] font-extrabold leading-tight text-[var(--ink)] sm:text-[28px]">
           {property.title}
@@ -325,10 +477,17 @@ export function PropertyDetailsPage() {
               <span>Featured</span>
             </span>
           )}
-          <StatusBadge status={property.status} />
+          {isSold ? (
+            <span className="inline-flex items-center rounded-full bg-[#991B1B] px-3 py-1.5 text-[16px] font-bold leading-none text-white">
+              SOLD
+            </span>
+          ) : (
+            <StatusBadge status={property.status} />
+          )}
         </div>
       </Card>
 
+      {/* Key facts */}
       <Card padding="lg">
         <h2 className="text-[20px] font-bold text-[var(--ink)]">Key facts</h2>
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -358,6 +517,7 @@ export function PropertyDetailsPage() {
         </div>
       </Card>
 
+      {/* Highlights */}
       {property.bullet_facts.length > 0 && (
         <Card padding="lg">
           <h2 className="text-[20px] font-bold text-[var(--ink)]">Highlights</h2>
@@ -374,6 +534,7 @@ export function PropertyDetailsPage() {
         </Card>
       )}
 
+      {/* Nearby */}
       {property.nearby_amenities.length > 0 && (
         <Card padding="lg">
           <h2 className="text-[20px] font-bold text-[var(--ink)]">Nearby</h2>
@@ -400,14 +561,18 @@ export function PropertyDetailsPage() {
         </Card>
       )}
 
-      <Card padding="lg">
-        <h2 className="text-[20px] font-bold text-[var(--ink)]">Listed by</h2>
-        <p className="mt-2 text-[20px] font-extrabold text-[var(--primary)]">
-          {broker.company_name}
-        </p>
-        {broker.phone && (
-          <div className="mt-3">
-            {callHref ? (
+      {/* Listed by */}
+      <Card padding="lg" className="space-y-4">
+        <div>
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">Listed by</h2>
+          <p className="mt-2 text-[20px] font-extrabold text-[var(--primary)]">
+            {broker.company_name}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-3">
+          {broker.phone && (
+            callHref ? (
               <a
                 href={callHref}
                 className="pressable inline-flex min-h-[52px] items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[#F6F3EE] px-4 py-2.5 text-[18px] font-semibold text-[var(--primary)] hover:bg-[#ECE8E1]"
@@ -417,12 +582,61 @@ export function PropertyDetailsPage() {
               </a>
             ) : (
               <p className="text-[18px] text-[var(--muted)]">{broker.phone}</p>
-            )}
-          </div>
-        )}
+            )
+          )}
+
+          {broker.youtube_url && (
+            <a
+              href={broker.youtube_url}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClasses({ variant: 'outline', size: 'lg' })}
+            >
+              <PlayIcon className="h-5 w-5 shrink-0 text-[#CC0000]" />
+              <span>Watch more tours on YouTube</span>
+            </a>
+          )}
+        </div>
       </Card>
 
-      {isLightboxOpen && images.length > 0 && (
+      {/* Video tour lightbox player */}
+      {videoLightboxOpen && videoId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Property tour video player"
+          className="fixed inset-0 z-50 flex flex-col bg-black"
+        >
+          <div className="flex items-center justify-between px-4 py-3 text-white">
+            <span className="truncate text-[18px] font-bold">
+              {property.code} · Property Tour
+            </span>
+            <button
+              type="button"
+              onClick={() => openVideoLightbox(false)}
+              aria-label="Close video player"
+              className="pressable inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+            >
+              <CloseIcon className="h-7 w-7" />
+            </button>
+          </div>
+
+          <div className="flex flex-1 items-center justify-center px-2 pb-6 sm:px-6">
+            <div className="aspect-video w-full max-w-4xl overflow-hidden rounded-[12px] bg-black">
+              <iframe
+                src={youTubeEmbedUrl(videoId)}
+                title={`${property.title} video tour`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                className="h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-screen photo lightbox */}
+      {photoLightboxOpen && images.length > 0 && (
         <div
           role="dialog"
           aria-modal="true"
@@ -431,11 +645,11 @@ export function PropertyDetailsPage() {
         >
           <div className="flex items-center justify-between px-4 py-3 text-white">
             <span className="rounded-full bg-white/15 px-3 py-1.5 text-[16px] font-semibold">
-              {activeIndex + 1}/{images.length}
+              {activePhotoIndex + 1}/{images.length}
             </span>
             <button
               type="button"
-              onClick={() => updateLightbox(false)}
+              onClick={() => openPhotoLightbox(false)}
               aria-label="Close full-screen photos"
               className="pressable inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
             >
@@ -445,7 +659,7 @@ export function PropertyDetailsPage() {
 
           <div
             ref={lightboxRef}
-            onScroll={(event) => handleGalleryScroll(event.currentTarget)}
+            onScroll={(event) => handlePhotoLightboxScroll(event.currentTarget)}
             className="flex flex-1 snap-x snap-mandatory items-center overflow-x-auto"
           >
             {images.map((image, index) => (
@@ -462,6 +676,14 @@ export function PropertyDetailsPage() {
             ))}
           </div>
         </div>
+      )}
+
+      {toast && (
+        <Toast
+          message={toast.message}
+          variant={toast.variant}
+          onClose={() => setToast(null)}
+        />
       )}
     </div>
   )
