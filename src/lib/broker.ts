@@ -42,7 +42,9 @@ export async function ensureBrokerProfile(
 
 export async function updateBrokerProfile(
   brokerId: string,
-  updates: Pick<Broker, 'company_name' | 'phone' | 'whatsapp'>,
+  updates: Pick<Broker, 'company_name' | 'phone' | 'whatsapp'> & {
+    youtube_url?: string | null
+  },
 ): Promise<Broker> {
   const { data, error } = await supabase
     .from('brokers')
@@ -50,6 +52,9 @@ export async function updateBrokerProfile(
       company_name: updates.company_name.trim(),
       phone: updates.phone?.trim() || null,
       whatsapp: updates.whatsapp?.trim() || null,
+      ...(updates.youtube_url !== undefined
+        ? { youtube_url: updates.youtube_url?.trim() || null }
+        : {}),
     })
     .eq('id', brokerId)
     .select()

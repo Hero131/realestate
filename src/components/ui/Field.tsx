@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import { forwardRef, type InputHTMLAttributes, type ReactNode } from 'react'
 
 export const inputBaseClasses =
   'min-h-[52px] w-full rounded-[14px] border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-[18px] text-[var(--ink)] placeholder:text-[#6B7280] focus:border-[var(--primary)]'
@@ -66,13 +66,13 @@ export type InputProps = InputHTMLAttributes<HTMLInputElement> & {
   hasError?: boolean
 }
 
-export function Input({
-  hasError = false,
-  className = '',
-  ...props
-}: InputProps) {
+export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
+  { hasError = false, className = '', ...props },
+  ref,
+) {
   return (
     <input
+      ref={ref}
       aria-invalid={hasError || undefined}
       className={[
         inputBaseClasses,
@@ -84,4 +84,4 @@ export function Input({
       {...props}
     />
   )
-}
+})

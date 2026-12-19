@@ -1,217 +1,237 @@
-import { FormEvent, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { DomainsSection } from '@/components/admin/DomainsSection'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
-import { updateBrokerProfile } from '@/lib/broker'
-import { formatPrice, statusLabel } from '@/lib/constants'
-import { supabase } from '@/lib/supabase'
-import type { Property } from '@/types/database'
+import { fetchAdminProperties, type AdminProperty } from '@/lib/adminProperties'
+import { fetchBrokerDomains } from '@/lib/domains'
+import { normalizePropertyCode } from '@/lib/propertyCode'
+import type { Domain } from '@/types/database'
+import {
+  CopyIcon,
+  ExternalLinkIcon,
+  PlusIcon,
+  SearchIcon,
+} from '@/components/admin/AdminIcons'
+import { WhatsAppIcon } from '@/components/customer/PropertyIcons'
+import { Button, buttonClasses, Card, Input, Toast } from '@/components/ui'
 
 export function DashboardPage() {
-  const { broker, refreshBroker } = useAuth()
-  const [properties, setProperties] = useState<Property[]>([])
-  const [loadingProperties, setLoadingProperties] = useState(true)
-  const [companyName, setCompanyName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [whatsapp, setWhatsapp] = useState('')
-  const [profileMessage, setProfileMessage] = useState<string | null>(null)
-  const [profileError, setProfileError] = useState<string | null>(null)
-  const [savingProfile, setSavingProfile] = useState(false)
-
-  useEffect(() => {
-    if (!broker) return
-
-    setCompanyName(broker.company_name)
-    setPhone(broker.phone ?? '')
-    setWhatsapp(broker.whatsapp ?? '')
-  }, [broker])
+  const { broker } = useAuth()
+  const navigate = useNavigate()
+  const [properties, setProperties] = useState<AdminProperty[]>([])
+  const [domains, setDomains] = useState<Domain[]>([])
+  const [loading, setLoading] = useState(true)
+  const [findInput, setFindInput] = useState('')
+  const [findHint, setFindHint] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ message: string; variant: 'success' | 'error' } | null>(null)
 
   useEffect(() => {
     if (!broker?.id) return
-
     const brokerId = broker.id
-
     let active = true
 
-    async function loadProperties() {
-      setLoadingProperties(true)
-      const { data, error } = await supabase
-        .from('properties')
-        .select('*')
-        .eq('broker_id', brokerId)
-        .order('updated_at', { ascending: false })
-
-      if (!active) return
-
-      if (error) {
-        console.error(error)
-        setProperties([])
-      } else {
-        setProperties(data)
+    async function load() {
+      setLoading(true)
+      try {
+        const [propRows, domainRows] = await Promise.all([
+          fetchAdminProperties(brokerId),
+          fetchBrokerDomains(brokerId),
+        ])
+        if (!active) return
+        setProperties(propRows)
+        setDomains(domainRows)
+      } catch (err) {
+        if (active) {
+          setToast({
+            message: err instanceof Error ? err.message : 'Could not load dashboard.',
+            variant: 'error',
+          })
+        }
+      } finally {
+        if (active) setLoading(false)
       }
-
-      setLoadingProperties(false)
     }
 
-    loadProperties()
-
+    load()
     return () => {
       active = false
     }
   }, [broker])
 
-  async function handleProfileSubmit(event: FormEvent) {
-    event.preventDefault()
-    if (!broker) return
+  const counts = useMemo(() => {
+    let inStock = 0
+    let sold = 0
+    let draft = 0
 
-    setProfileMessage(null)
-    setProfileError(null)
-    setSavingProfile(true)
+    for (const property of properties) {
+      if (property.availability === 'sold') {
+        sold += 1
+      } else {
+        inStock += 1
+      }
+      if (property.status === 'draft' || property.status === 'unpublished') {
+        draft += 1
+      }
+    }
 
+    return { inStock, sold, draft }
+  }, [properties])
+
+  const primaryDomain = useMemo(
+    () => domains.find((d) => d.is_primary) ?? domains[0] ?? null,
+    [domains],
+  )
+
+  const websiteUrl = broker
+    ? primaryDomain
+      ? `https://${primaryDomain.hostname}`
+      : `${window.location.origin}/broker/${broker.slug}`
+    : ''
+
+  async function handleCopy() {
+    if (!websiteUrl) return
     try {
-      await updateBrokerProfile(broker.id, {
-        company_name: companyName,
-        phone,
-        whatsapp,
-      })
-      await refreshBroker()
-      setProfileMessage('Profile saved.')
-    } catch (err) {
-      setProfileError(err instanceof Error ? err.message : 'Could not save profile.')
-    } finally {
-      setSavingProfile(false)
+      await navigator.clipboard.writeText(websiteUrl)
+      setToast({ message: 'Website link copied', variant: 'success' })
+    } catch {
+      setToast({ message: 'Could not copy link. Please copy it manually.', variant: 'error' })
     }
   }
 
+  function handleShareWhatsApp() {
+    if (!websiteUrl || !broker) return
+    const waUrl = new URL('https://wa.me/')
+    waUrl.searchParams.set(
+      'text',
+      `Browse properties from ${broker.company_name}:\n${websiteUrl}`,
+    )
+    window.open(waUrl.toString(), '_blank', 'noopener,noreferrer')
+  }
+
+  function handleFindSubmit(event: FormEvent) {
+    event.preventDefault()
+    const raw = findInput.trim()
+    if (!raw) return
+
+    const normalized = normalizePropertyCode(raw)
+    if (normalized) {
+      const match = properties.find(
+        (p) => p.code.toUpperCase() === normalized,
+      )
+      if (match) {
+        navigate(`/admin/properties/${match.id}`)
+        return
+      }
+      setFindHint(`No property with code ${normalized}`)
+      navigate(`/admin/find?q=${encodeURIComponent(raw)}`)
+      return
+    }
+
+    navigate(`/admin/find?q=${encodeURIComponent(raw)}`)
+  }
+
   return (
-    <div className="space-y-10">
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-        <h2 className="text-2xl font-semibold text-stone-900">Your details</h2>
-        <p className="mt-2 text-lg text-stone-600">
-          Shown on your public property site for Call and WhatsApp.
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-[26px] font-extrabold leading-tight text-[var(--ink)] sm:text-[30px]">
+          Hello, {broker?.company_name ?? 'Broker'}
+        </h2>
+        <p className="mt-1.5 text-[18px] font-medium text-[var(--muted)]">
+          {loading
+            ? 'Loading summary…'
+            : `${counts.inStock} in stock · ${counts.sold} sold · ${counts.draft} draft`}
+        </p>
+      </div>
+
+      {/* Hero card: Your website */}
+      <Card padding="lg" className="border-[var(--primary)]/20 bg-[var(--surface)]">
+        <p className="text-[16px] font-semibold uppercase tracking-wide text-[var(--primary)]">
+          Your website
+        </p>
+        <p className="mt-2 break-all text-[18px] font-bold text-[var(--ink)] sm:text-[20px]">
+          {websiteUrl}
         </p>
 
-        <form className="mt-6 space-y-5" onSubmit={handleProfileSubmit}>
-          <label className="block">
-            <span className="mb-2 block text-lg font-medium text-stone-800">
-              Company name
-            </span>
-            <input
-              type="text"
-              required
-              value={companyName}
-              onChange={(event) => setCompanyName(event.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-4 py-3 text-lg outline-none focus:border-stone-500"
-            />
-          </label>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Button variant="primary" fullWidth onClick={handleCopy}>
+            <CopyIcon className="h-5 w-5 shrink-0" />
+            <span>Copy link</span>
+          </Button>
 
-          <label className="block">
-            <span className="mb-2 block text-lg font-medium text-stone-800">
-              Phone
-            </span>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-4 py-3 text-lg outline-none focus:border-stone-500"
-              placeholder="+91 98765 43210"
-            />
-          </label>
+          <Button variant="whatsapp" fullWidth onClick={handleShareWhatsApp}>
+            <WhatsAppIcon className="h-5 w-5 shrink-0" />
+            <span>Share on WhatsApp</span>
+          </Button>
 
-          <label className="block">
-            <span className="mb-2 block text-lg font-medium text-stone-800">
-              WhatsApp
-            </span>
-            <input
-              type="tel"
-              value={whatsapp}
-              onChange={(event) => setWhatsapp(event.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-4 py-3 text-lg outline-none focus:border-stone-500"
-              placeholder="+91 98765 43210"
-            />
-          </label>
-
-          {profileMessage && (
-            <p className="rounded-xl bg-green-50 px-4 py-3 text-lg text-green-800">
-              {profileMessage}
-            </p>
-          )}
-
-          {profileError && (
-            <p className="rounded-xl bg-red-50 px-4 py-3 text-lg text-red-700">
-              {profileError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="rounded-xl bg-stone-900 px-6 py-3 text-lg font-semibold text-white hover:bg-stone-800 disabled:opacity-60"
+          <a
+            href={websiteUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClasses({ variant: 'outline', fullWidth: true })}
           >
-            {savingProfile ? 'Saving…' : 'Save profile'}
-          </button>
-        </form>
-      </section>
-
-      {broker && <DomainsSection brokerId={broker.id} brokerSlug={broker.slug} />}
-
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-2xl font-semibold text-stone-900">Properties</h2>
-            <p className="mt-2 text-lg text-stone-600">
-              {loadingProperties
-                ? 'Loading…'
-                : `${properties.length} listing${properties.length === 1 ? '' : 's'}`}
-            </p>
-          </div>
-          <Link
-            to="/admin/properties/new"
-            className="rounded-xl bg-stone-900 px-6 py-3 text-lg font-semibold text-white hover:bg-stone-800"
-          >
-            Add property
-          </Link>
+            <ExternalLinkIcon className="h-5 w-5 shrink-0" />
+            <span>View site</span>
+          </a>
         </div>
+      </Card>
 
-        {!loadingProperties && properties.length === 0 && (
-          <p className="mt-8 text-lg text-stone-600">
-            No properties yet. Add your first listing.
-          </p>
-        )}
+      {/* Big Find by code input (56px) */}
+      <Card padding="md">
+        <form onSubmit={handleFindSubmit} className="space-y-3">
+          <label
+            htmlFor="home-find-code"
+            className="block text-[18px] font-bold text-[var(--ink)]"
+          >
+            Find by code
+          </label>
+          <div className="flex gap-3">
+            <div className="relative min-w-0 flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-4 h-5 w-5 -translate-y-1/2 text-[var(--muted)]" />
+              <Input
+                id="home-find-code"
+                type="text"
+                value={findInput}
+                onChange={(event) => {
+                  setFindInput(event.target.value)
+                  if (findHint) setFindHint(null)
+                }}
+                placeholder="P001, 12, or area…"
+                className="min-h-[56px] pl-12"
+              />
+            </div>
+            <Button type="submit" variant="primary" size="xl">
+              Go
+            </Button>
+          </div>
+          {findHint && (
+            <p className="text-[16px] font-medium text-[var(--danger)]">{findHint}</p>
+          )}
+        </form>
+      </Card>
 
-        {properties.length > 0 && (
-          <ul className="mt-8 divide-y divide-stone-200">
-            {properties.map((property) => (
-              <li
-                key={property.id}
-                className="flex flex-wrap items-center justify-between gap-4 py-5"
-              >
-                <div>
-                  <h3 className="text-xl font-semibold text-stone-900">
-                    {property.title}
-                  </h3>
-                  <p className="mt-1 text-lg text-stone-600">{property.location}</p>
-                  <p className="mt-1 text-lg text-stone-800">
-                    {formatPrice(property.price_min, property.price_max)}
-                  </p>
-                </div>
+      {/* Quick actions */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Link
+          to="/admin/properties/new"
+          className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
+        >
+          <PlusIcon className="h-5 w-5 shrink-0" />
+          <span>Add property</span>
+        </Link>
+        <Link
+          to="/admin/properties"
+          className={buttonClasses({ variant: 'outline', size: 'xl', fullWidth: true })}
+        >
+          <span>View all properties</span>
+        </Link>
+      </div>
 
-                <div className="flex items-center gap-3">
-                  <span className="rounded-full bg-stone-100 px-4 py-2 text-base font-medium text-stone-700">
-                    {statusLabel(property.status)}
-                  </span>
-                  <Link
-                    to={`/admin/properties/${property.id}/edit`}
-                    className="rounded-xl border border-stone-300 px-5 py-3 text-lg font-medium text-stone-800 hover:bg-stone-100"
-                  >
-                    Edit
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {toast && (
+        <Toast
+          message={toast.message}
+          variant={toast.variant}
+          onClose={() => setToast(null)}
+        />
+      )}
     </div>
   )
 }

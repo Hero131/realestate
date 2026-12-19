@@ -7,32 +7,20 @@ import {
 } from '@/lib/domains'
 import { isValidHostname, normalizeHostname } from '@/lib/hostname'
 import type { Domain } from '@/types/database'
+import { Button, ConfirmDialog, Field, Input } from '@/components/ui'
 
 type DomainsSectionProps = {
   brokerId: string
-  brokerSlug: string
 }
 
-export function DomainsSection({ brokerId, brokerSlug }: DomainsSectionProps) {
+export function DomainsSection({ brokerId }: DomainsSectionProps) {
   const [domains, setDomains] = useState<Domain[]>([])
   const [hostname, setHostname] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<Domain | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-
-  const defaultUrl = `${window.location.origin}/broker/${brokerSlug}`
-
-  async function handleCopyDefaultUrl() {
-    try {
-      await navigator.clipboard.writeText(defaultUrl)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      setError('Could not copy URL. Please copy it manually.')
-    }
-  }
 
   async function loadDomains() {
     setLoading(true)
@@ -60,7 +48,7 @@ export function DomainsSection({ brokerId, brokerSlug }: DomainsSectionProps) {
 
     const normalized = normalizeHostname(hostname)
     if (!isValidHostname(normalized)) {
-      setError('Enter a valid domain like sharma.com')
+      setError('Enter a valid website address like yourcompany.com')
       return
     }
 
@@ -69,10 +57,10 @@ export function DomainsSection({ brokerId, brokerSlug }: DomainsSectionProps) {
     try {
       await addBrokerDomain(brokerId, normalized)
       setHostname('')
-      setMessage(`Added ${normalized}. Point this domain to your app in Cloudflare.`)
+      setMessage(`Added ${normalized}. Ask support to finish connecting it.`)
       await loadDomains()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add domain.')
+      setError(err instanceof Error ? err.message : 'Could not add website address.')
     } finally {
       setSubmitting(false)
     }
@@ -84,145 +72,112 @@ export function DomainsSection({ brokerId, brokerSlug }: DomainsSectionProps) {
 
     try {
       await setPrimaryBrokerDomain(brokerId, domain.id)
-      setMessage(`${domain.hostname} is now the primary domain.`)
+      setMessage(`${domain.hostname} is now your main website address.`)
       await loadDomains()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update primary domain.')
+      setError(err instanceof Error ? err.message : 'Could not update main address.')
     }
   }
 
-  async function handleDelete(domain: Domain) {
-    if (!window.confirm(`Remove ${domain.hostname}?`)) return
-
+  async function handleConfirmDelete() {
+    if (!pendingDelete) return
+    const target = pendingDelete
     setMessage(null)
     setError(null)
 
     try {
-      await deleteBrokerDomain(domain.id)
-      setMessage(`Removed ${domain.hostname}.`)
+      await deleteBrokerDomain(target.id)
+      setPendingDelete(null)
+      setMessage(`Removed ${target.hostname}.`)
       await loadDomains()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove domain.')
+      setError(err instanceof Error ? err.message : 'Could not remove address.')
     }
   }
 
   return (
-    <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-      <h2 className="text-2xl font-semibold text-stone-900">Your URL &amp; domains</h2>
-      <p className="mt-2 text-lg text-stone-600">
-        Share your default property catalog link, or optionally connect a custom domain.
+    <div className="space-y-5">
+      <p className="text-[16px] text-[var(--muted)]">
+        Your default website link already works. Add your own web address here only if you bought one.
       </p>
 
-      <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-lg font-semibold text-stone-900">Default URL</span>
-          {!loading && domains.length === 0 && (
-            <span className="rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-800">
-              Primary
-            </span>
-          )}
-        </div>
-        <p className="mt-2 break-all text-lg text-stone-800">{defaultUrl}</p>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={handleCopyDefaultUrl}
-            className="rounded-xl bg-stone-900 px-5 py-3 text-lg font-semibold text-white hover:bg-stone-800"
-          >
-            {copied ? 'Copied!' : 'Copy link'}
-          </button>
-          <a
-            href={defaultUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-lg font-medium text-stone-800 hover:bg-stone-100"
-          >
-            Open
-          </a>
-        </div>
-      </div>
-
-      <form className="mt-6 space-y-4 border-t border-stone-200 pt-6" onSubmit={handleAddDomain}>
-        <label className="block">
-          <span className="mb-2 block text-lg font-medium text-stone-800">
-            Optional custom domain
-          </span>
-          <input
+      <form className="space-y-4" onSubmit={handleAddDomain}>
+        <Field label="Your web address" htmlFor="custom-domain" error={error}>
+          <Input
+            id="custom-domain"
             type="text"
             value={hostname}
             onChange={(event) => setHostname(event.target.value)}
             placeholder="yourdomain.com"
-            className="w-full rounded-xl border border-stone-300 px-4 py-3 text-lg outline-none focus:border-stone-500"
+            hasError={Boolean(error)}
           />
-        </label>
+        </Field>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="rounded-xl bg-stone-900 px-6 py-3 text-lg font-semibold text-white hover:bg-stone-800 disabled:opacity-60"
-        >
-          {submitting ? 'Adding…' : 'Add domain'}
-        </button>
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Adding…' : 'Add address'}
+        </Button>
       </form>
 
       {message && (
-        <p className="mt-5 rounded-xl bg-green-50 px-4 py-3 text-lg text-green-800">
+        <p className="rounded-[14px] border border-[#B7DFCA] bg-[var(--published-bg)] px-4 py-3 text-[16px] font-medium text-[var(--published-ink)]">
           {message}
         </p>
       )}
 
-      {error && (
-        <p className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-lg text-red-700">
-          {error}
-        </p>
-      )}
-
-      {loading && <p className="mt-6 text-lg text-stone-600">Loading domains…</p>}
+      {loading && <p className="text-[16px] text-[var(--muted)]">Loading…</p>}
 
       {!loading && domains.length === 0 && (
-        <p className="mt-6 text-lg text-stone-600">
-          No custom domains yet. Your Default URL above is active.
-        </p>
+        <p className="text-[16px] text-[var(--muted)]">No custom domain added yet.</p>
       )}
 
       {domains.length > 0 && (
-        <ul className="mt-6 divide-y divide-stone-200">
+        <ul className="divide-y divide-[var(--border)]">
           {domains.map((domain) => (
             <li
               key={domain.id}
-              className="flex flex-wrap items-center justify-between gap-4 py-5"
+              className="flex flex-wrap items-center justify-between gap-3 py-4"
             >
-              <div>
-                <p className="text-xl font-semibold text-stone-900">{domain.hostname}</p>
+              <div className="min-w-0">
+                <p className="break-all text-[18px] font-bold text-[var(--ink)]">
+                  {domain.hostname}
+                </p>
                 {domain.is_primary && (
-                  <span className="mt-2 inline-block rounded-full bg-stone-100 px-3 py-1 text-sm font-medium text-stone-700">
-                    Primary
+                  <span className="mt-1 inline-block rounded-full bg-[#EFF4FA] px-3 py-1 text-[16px] font-semibold text-[var(--primary)]">
+                    Main
                   </span>
                 )}
               </div>
 
               <div className="flex flex-wrap gap-3">
                 {!domain.is_primary && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
                     onClick={() => handleSetPrimary(domain)}
-                    className="rounded-xl border border-stone-300 px-5 py-3 text-lg font-medium text-stone-800 hover:bg-stone-100"
                   >
-                    Set primary
-                  </button>
+                    Make main
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleDelete(domain)}
-                  className="rounded-xl border border-red-300 px-5 py-3 text-lg font-medium text-red-700 hover:bg-red-50"
+                <Button
+                  variant="danger"
+                  onClick={() => setPendingDelete(domain)}
                 >
                   Remove
-                </button>
+                </Button>
               </div>
             </li>
           ))}
         </ul>
       )}
-    </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={`Remove ${pendingDelete?.hostname ?? ''}?`}
+        message="Your default website link will continue working."
+        confirmLabel="Remove"
+        variant="danger"
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={handleConfirmDelete}
+      />
+    </div>
   )
 }
