@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { useTenant } from '@/contexts/TenantContext'
 import { propertyTypeLabel } from '@/lib/customer'
 import { formatPrice } from '@/lib/constants'
 import { getPrimaryImage, type CatalogProperty } from '@/lib/properties'
@@ -8,12 +9,13 @@ type PropertyCardProps = {
 }
 
 export function PropertyCard({ property }: PropertyCardProps) {
+  const { basePath } = useTenant()
   const image = getPrimaryImage(property.property_images)
   const facts = property.bullet_facts.slice(0, 3)
 
   return (
     <Link
-      to={`/properties/${property.id}`}
+      to={`${basePath}/properties/${property.id}`}
       className="block overflow-hidden rounded-2xl border border-stone-200 bg-white hover:border-stone-300"
     >
       <div className="aspect-[4/3] bg-stone-200">

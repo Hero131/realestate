@@ -2,7 +2,10 @@ import { getRequestHostname, hostnameLookupVariants, normalizeHostname } from '@
 import { supabase } from '@/lib/supabase'
 import type { Broker } from '@/types/database'
 
-export type TenantBroker = Pick<Broker, 'id' | 'company_name' | 'phone' | 'whatsapp'>
+export type TenantBroker = Pick<
+  Broker,
+  'id' | 'company_name' | 'phone' | 'whatsapp' | 'slug'
+>
 
 export type TenantDomain = {
   id: string
@@ -12,7 +15,7 @@ export type TenantDomain = {
 
 export type TenantResolution = {
   broker: TenantBroker
-  domain: TenantDomain
+  domain: TenantDomain | null
   hostname: string
 }
 
@@ -48,7 +51,7 @@ export async function resolveTenantFromHostname(
 
   const { data: broker, error: brokerError } = await supabase
     .from('brokers')
-    .select('id, company_name, phone, whatsapp')
+    .select('id, company_name, phone, whatsapp, slug')
     .eq('id', matchedDomain.broker_id)
     .maybeSingle()
 
@@ -68,4 +71,26 @@ export async function resolveTenantFromHostname(
 
 export async function resolveTenantBroker(): Promise<TenantResolution | null> {
   return resolveTenantFromHostname(getRequestHostname())
+}
+
+export async function resolveTenantFromSlug(
+  rawSlug: string,
+): Promise<TenantResolution | null> {
+  const slug = rawSlug.trim().toLowerCase()
+  if (!slug) return null
+
+  const { data: broker, error: brokerError } = await supabase
+    .from('brokers')
+    .select('id, company_name, phone, whatsapp, slug')
+    .eq('slug', slug)
+    .maybeSingle()
+
+  if (brokerError) throw brokerError
+  if (!broker) return null
+
+  return {
+    broker,
+    domain: null,
+    hostname: getRequestHostname(),
+  }
 }

@@ -19,6 +19,7 @@ export type Database = {
           created_at: string
           id: string
           phone: string | null
+          slug: string
           updated_at: string
           whatsapp: string | null
         }
@@ -28,6 +29,7 @@ export type Database = {
           created_at?: string
           id?: string
           phone?: string | null
+          slug: string
           updated_at?: string
           whatsapp?: string | null
         }
@@ -37,6 +39,7 @@ export type Database = {
           created_at?: string
           id?: string
           phone?: string | null
+          slug?: string
           updated_at?: string
           whatsapp?: string | null
         }

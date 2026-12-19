@@ -11,6 +11,11 @@ import { PropertyFormPage } from '@/pages/admin/PropertyFormPage'
 export default function App() {
   return (
     <Routes>
+      <Route path="/broker/:slug" element={<CustomerShell />}>
+        <Route index element={<CatalogPage />} />
+        <Route path="properties/:id" element={<PropertyDetailsPage />} />
+      </Route>
+
       <Route element={<CustomerShell />}>
         <Route index element={<CatalogPage />} />
         <Route path="properties/:id" element={<PropertyDetailsPage />} />

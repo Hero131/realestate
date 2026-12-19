@@ -3,7 +3,8 @@ import { useTenant } from '@/contexts/TenantContext'
 import { ContactButtons } from '@/components/customer/ContactButtons'
 
 export function CustomerLayout() {
-  const { broker, domain, hostname, loading, error, devHint } = useTenant()
+  const { broker, domain, hostname, isSlugRoute, loading, error, devHint } =
+    useTenant()
 
   if (loading) {
     return (
@@ -14,6 +15,17 @@ export function CustomerLayout() {
   }
 
   if (error || !broker) {
+    if (isSlugRoute) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 text-center">
+          <h1 className="text-3xl font-semibold text-stone-900">Page not found</h1>
+          <p className="mt-4 max-w-md text-xl text-stone-600">
+            This broker page could not be found.
+          </p>
+        </div>
+      )
+    }
+
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-stone-50 px-4 text-center">
         <h1 className="text-3xl font-semibold text-stone-900">Site not ready</h1>

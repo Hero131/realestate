@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "deploy": "wrangler pages deploy dist --project-name realestate"
+    "deploy": "npm run build && wrangler deploy"
   },
   "engines": {
     "node": ">=20"

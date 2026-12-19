@@ -8,7 +8,8 @@ import { fetchPropertyDetails, type PropertyDetails } from '@/lib/properties'
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
-  const { broker } = useTenant()
+  const { broker, basePath } = useTenant()
+  const catalogPath = basePath || '/'
   const [property, setProperty] = useState<PropertyDetails | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -59,7 +60,7 @@ export function PropertyDetailsPage() {
   if (error || !property || !broker) {
     return (
       <div className="space-y-4">
-        <Link to="/" className="text-lg text-stone-600 hover:text-stone-900">
+        <Link to={catalogPath} className="text-lg text-stone-600 hover:text-stone-900">
           ← Back to listings
         </Link>
         <p className="text-xl text-stone-600">{error ?? 'Property not found.'}</p>
@@ -72,7 +73,7 @@ export function PropertyDetailsPage() {
 
   return (
     <div className="space-y-8">
-      <Link to="/" className="inline-block text-lg text-stone-600 hover:text-stone-900">
+      <Link to={catalogPath} className="inline-block text-lg text-stone-600 hover:text-stone-900">
         ← Back to listings
       </Link>
 

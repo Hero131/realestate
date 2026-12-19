@@ -19,11 +19,19 @@ export async function ensureBrokerProfile(
   const existing = await fetchBrokerForUser(userId)
   if (existing) return existing
 
+  const trimmedName = companyName.trim()
+  const slug =
+    trimmedName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || `broker-${userId.slice(0, 8)}`
+
   const { data, error } = await supabase
     .from('brokers')
     .insert({
       auth_user_id: userId,
-      company_name: companyName.trim(),
+      company_name: trimmedName,
+      slug,
     })
     .select()
     .single()

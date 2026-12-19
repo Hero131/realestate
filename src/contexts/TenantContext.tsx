@@ -8,12 +8,19 @@ import {
   type ReactNode,
 } from 'react'
 import { getDevHostnameHint, getRequestHostname } from '@/lib/hostname'
-import { resolveTenantBroker, type TenantBroker, type TenantDomain } from '@/lib/tenant'
+import {
+  resolveTenantBroker,
+  resolveTenantFromSlug,
+  type TenantBroker,
+  type TenantDomain,
+} from '@/lib/tenant'
 
 type TenantContextValue = {
   broker: TenantBroker | null
   domain: TenantDomain | null
   hostname: string
+  basePath: string
+  isSlugRoute: boolean
   loading: boolean
   error: string | null
   devHint: string | null
@@ -22,7 +29,17 @@ type TenantContextValue = {
 
 const TenantContext = createContext<TenantContextValue | null>(null)
 
-export function TenantProvider({ children }: { children: ReactNode }) {
+export function TenantProvider({
+  slug,
+  children,
+}: {
+  slug?: string
+  children: ReactNode
+}) {
+  const normalizedSlug = slug?.trim().toLowerCase() || undefined
+  const isSlugRoute = Boolean(normalizedSlug)
+  const basePath = normalizedSlug ? `/broker/${normalizedSlug}` : ''
+
   const [broker, setBroker] = useState<TenantBroker | null>(null)
   const [domain, setDomain] = useState<TenantDomain | null>(null)
   const [hostname, setHostname] = useState(getRequestHostname)
@@ -33,17 +50,23 @@ export function TenantProvider({ children }: { children: ReactNode }) {
   const refreshTenant = useCallback(async () => {
     const requestHostname = getRequestHostname()
     setHostname(requestHostname)
-    setDevHint(getDevHostnameHint())
+    setDevHint(isSlugRoute ? null : getDevHostnameHint())
     setLoading(true)
     setError(null)
 
     try {
-      const tenant = await resolveTenantBroker()
+      const tenant = normalizedSlug
+        ? await resolveTenantFromSlug(normalizedSlug)
+        : await resolveTenantBroker()
 
       if (!tenant) {
         setBroker(null)
         setDomain(null)
-        setError('This domain is not linked to a broker yet.')
+        setError(
+          normalizedSlug
+            ? 'Page not found'
+            : 'This domain is not linked to a broker yet.',
+        )
         return
       }
 
@@ -56,7 +79,7 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [isSlugRoute, normalizedSlug])
 
   useEffect(() => {
     refreshTenant()
@@ -67,12 +90,14 @@ export function TenantProvider({ children }: { children: ReactNode }) {
       broker,
       domain,
       hostname,
+      basePath,
+      isSlugRoute,
       loading,
       error,
       devHint,
       refreshTenant,
     }),
-    [broker, domain, hostname, loading, error, devHint, refreshTenant],
+    [broker, domain, hostname, basePath, isSlugRoute, loading, error, devHint, refreshTenant],
   )
 
   return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>

@@ -10,15 +10,29 @@ import type { Domain } from '@/types/database'
 
 type DomainsSectionProps = {
   brokerId: string
+  brokerSlug: string
 }
 
-export function DomainsSection({ brokerId }: DomainsSectionProps) {
+export function DomainsSection({ brokerId, brokerSlug }: DomainsSectionProps) {
   const [domains, setDomains] = useState<Domain[]>([])
   const [hostname, setHostname] = useState('')
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const defaultUrl = `${window.location.origin}/broker/${brokerSlug}`
+
+  async function handleCopyDefaultUrl() {
+    try {
+      await navigator.clipboard.writeText(defaultUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      setError('Could not copy URL. Please copy it manually.')
+    }
+  }
 
   async function loadDomains() {
     setLoading(true)
@@ -94,21 +108,50 @@ export function DomainsSection({ brokerId }: DomainsSectionProps) {
 
   return (
     <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
-      <h2 className="text-2xl font-semibold text-stone-900">Your domains</h2>
+      <h2 className="text-2xl font-semibold text-stone-900">Your URL &amp; domains</h2>
       <p className="mt-2 text-lg text-stone-600">
-        Customers see your listings on these hostnames.
+        Share your default property catalog link, or optionally connect a custom domain.
       </p>
 
-      <form className="mt-6 space-y-4" onSubmit={handleAddDomain}>
+      <div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-lg font-semibold text-stone-900">Default URL</span>
+          {!loading && domains.length === 0 && (
+            <span className="rounded-full bg-stone-200 px-3 py-1 text-sm font-medium text-stone-800">
+              Primary
+            </span>
+          )}
+        </div>
+        <p className="mt-2 break-all text-lg text-stone-800">{defaultUrl}</p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={handleCopyDefaultUrl}
+            className="rounded-xl bg-stone-900 px-5 py-3 text-lg font-semibold text-white hover:bg-stone-800"
+          >
+            {copied ? 'Copied!' : 'Copy link'}
+          </button>
+          <a
+            href={defaultUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="rounded-xl border border-stone-300 bg-white px-5 py-3 text-lg font-medium text-stone-800 hover:bg-stone-100"
+          >
+            Open
+          </a>
+        </div>
+      </div>
+
+      <form className="mt-6 space-y-4 border-t border-stone-200 pt-6" onSubmit={handleAddDomain}>
         <label className="block">
           <span className="mb-2 block text-lg font-medium text-stone-800">
-            Add domain
+            Optional custom domain
           </span>
           <input
             type="text"
             value={hostname}
             onChange={(event) => setHostname(event.target.value)}
-            placeholder="sharma.com"
+            placeholder="yourdomain.com"
             className="w-full rounded-xl border border-stone-300 px-4 py-3 text-lg outline-none focus:border-stone-500"
           />
         </label>
@@ -138,7 +181,7 @@ export function DomainsSection({ brokerId }: DomainsSectionProps) {
 
       {!loading && domains.length === 0 && (
         <p className="mt-6 text-lg text-stone-600">
-          No domains yet. Add your first domain above.
+          No custom domains yet. Your Default URL above is active.
         </p>
       )}
 

@@ -153,7 +153,7 @@ export function DashboardPage() {
         </form>
       </section>
 
-      {broker && <DomainsSection brokerId={broker.id} />}
+      {broker && <DomainsSection brokerId={broker.id} brokerSlug={broker.slug} />}
 
       <section className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
