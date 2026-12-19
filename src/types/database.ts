@@ -19,9 +19,11 @@ export type Database = {
           created_at: string
           id: string
           phone: string | null
+          property_seq: number
           slug: string
           updated_at: string
           whatsapp: string | null
+          youtube_url: string | null
         }
         Insert: {
           auth_user_id: string
@@ -29,9 +31,11 @@ export type Database = {
           created_at?: string
           id?: string
           phone?: string | null
+          property_seq?: number
           slug: string
           updated_at?: string
           whatsapp?: string | null
+          youtube_url?: string | null
         }
         Update: {
           auth_user_id?: string
@@ -39,9 +43,11 @@ export type Database = {
           created_at?: string
           id?: string
           phone?: string | null
+          property_seq?: number
           slug?: string
           updated_at?: string
           whatsapp?: string | null
+          youtube_url?: string | null
         }
         Relationships: []
       }
@@ -127,9 +133,11 @@ export type Database = {
       }
       properties: {
         Row: {
+          availability: string
           bedrooms: number | null
           broker_id: string
           bullet_facts: string[]
+          code: string
           created_at: string
           featured_rank: number | null
           id: string
@@ -144,11 +152,14 @@ export type Database = {
           status: string
           title: string
           updated_at: string
+          video_url: string | null
         }
         Insert: {
+          availability?: string
           bedrooms?: number | null
           broker_id: string
           bullet_facts?: string[]
+          code?: string
           created_at?: string
           featured_rank?: number | null
           id?: string
@@ -163,11 +174,14 @@ export type Database = {
           status?: string
           title: string
           updated_at?: string
+          video_url?: string | null
         }
         Update: {
+          availability?: string
           bedrooms?: number | null
           broker_id?: string
           bullet_facts?: string[]
+          code?: string
           created_at?: string
           featured_rank?: number | null
           id?: string
@@ -182,6 +196,7 @@ export type Database = {
           status?: string
           title?: string
           updated_at?: string
+          video_url?: string | null
         }
         Relationships: [
           {
@@ -189,6 +204,78 @@ export type Database = {
             columns: ['broker_id']
             isOneToOne: false
             referencedRelation: 'brokers'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      property_private: {
+        Row: {
+          broker_id: string
+          buyer_name: string | null
+          commission_type: string
+          commission_value: number | null
+          created_at: string
+          exact_address: string | null
+          expected_price: number | null
+          map_url: string | null
+          notes: string | null
+          owner_alt_phone: string | null
+          owner_name: string | null
+          owner_phone: string | null
+          property_id: string
+          sold_on: string | null
+          sold_price: number | null
+          updated_at: string
+        }
+        Insert: {
+          broker_id: string
+          buyer_name?: string | null
+          commission_type?: string
+          commission_value?: number | null
+          created_at?: string
+          exact_address?: string | null
+          expected_price?: number | null
+          map_url?: string | null
+          notes?: string | null
+          owner_alt_phone?: string | null
+          owner_name?: string | null
+          owner_phone?: string | null
+          property_id: string
+          sold_on?: string | null
+          sold_price?: number | null
+          updated_at?: string
+        }
+        Update: {
+          broker_id?: string
+          buyer_name?: string | null
+          commission_type?: string
+          commission_value?: number | null
+          created_at?: string
+          exact_address?: string | null
+          expected_price?: number | null
+          map_url?: string | null
+          notes?: string | null
+          owner_alt_phone?: string | null
+          owner_name?: string | null
+          owner_phone?: string | null
+          property_id?: string
+          sold_on?: string | null
+          sold_price?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'property_private_broker_id_fkey'
+            columns: ['broker_id']
+            isOneToOne: false
+            referencedRelation: 'brokers'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'property_private_property_id_fkey'
+            columns: ['property_id']
+            isOneToOne: true
+            referencedRelation: 'properties'
             referencedColumns: ['id']
           },
         ]
@@ -261,4 +348,5 @@ export type Broker = Database['public']['Tables']['brokers']['Row']
 export type Domain = Database['public']['Tables']['domains']['Row']
 export type Property = Database['public']['Tables']['properties']['Row']
 export type PropertyImage = Database['public']['Tables']['property_images']['Row']
+export type PropertyPrivate = Database['public']['Tables']['property_private']['Row']
 export type NearbyAmenity = Database['public']['Tables']['nearby_amenities']['Row']
