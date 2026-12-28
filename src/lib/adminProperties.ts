@@ -21,7 +21,7 @@ export type PropertyPrivateInput = {
   owner_phone: string | null
   owner_alt_phone: string | null
   exact_address: string | null
-  map_url: string | null
+  map_url?: string | null
   notes: string | null
   expected_price: number | null
   commission_type: 'percent' | 'amount'
@@ -97,7 +97,7 @@ export async function upsertPropertyPrivate(
       owner_phone: input.owner_phone,
       owner_alt_phone: input.owner_alt_phone,
       exact_address: input.exact_address,
-      map_url: input.map_url,
+      ...(input.map_url !== undefined ? { map_url: input.map_url } : {}),
       notes: input.notes,
       expected_price: input.expected_price,
       commission_type: input.commission_type,
@@ -258,4 +258,67 @@ export function computeCommissionAmount(
   if (commissionType === 'amount') return Math.round(commissionValue)
   if (basePrice == null || Number.isNaN(basePrice)) return null
   return Math.round((basePrice * commissionValue) / 100)
+}
+
+export async function duplicateProperty(
+  brokerId: string,
+  sourcePropertyId: string,
+): Promise<string> {
+  const source = await fetchAdminPropertyDetail(sourcePropertyId)
+  if (!source) {
+    throw new Error('Property not found.')
+  }
+
+  const { data: created, error: createErr } = await supabase
+    .from('properties')
+    .insert({
+      broker_id: brokerId,
+      title: source.title,
+      property_type: source.property_type,
+      location: source.location,
+      price_min: source.price_min,
+      price_max: source.price_max,
+      bedrooms: source.bedrooms,
+      size_label: source.size_label,
+      parking: source.parking,
+      bullet_facts: source.bullet_facts ?? [],
+      video_url: source.video_url,
+      map_url: source.map_url,
+      status: 'draft',
+      availability: 'in_stock',
+      featured_rank: null,
+      is_featured: false,
+    })
+    .select('id')
+    .single()
+
+  if (createErr) throw createErr
+
+  if (source.nearby_amenities.length > 0) {
+    const amenitiesCopy = source.nearby_amenities.map((a, idx) => ({
+      property_id: created.id,
+      broker_id: brokerId,
+      category: a.category,
+      name: a.name,
+      travel_time: a.travel_time,
+      sort_order: idx,
+    }))
+    await supabase.from('nearby_amenities').insert(amenitiesCopy)
+  }
+
+  if (source.property_private) {
+    const priv = source.property_private
+    await upsertPropertyPrivate(brokerId, created.id, {
+      owner_name: priv.owner_name,
+      owner_phone: priv.owner_phone,
+      owner_alt_phone: priv.owner_alt_phone,
+      exact_address: priv.exact_address,
+      notes: priv.notes,
+      expected_price: priv.expected_price,
+      commission_type: priv.commission_type === 'amount' ? 'amount' : 'percent',
+      commission_value: priv.commission_value,
+    })
+  }
+
+  return created.id
 }

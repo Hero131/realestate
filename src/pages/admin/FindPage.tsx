@@ -176,9 +176,15 @@ export function FindPage() {
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-[8px] bg-[#EFF4FA] px-2 py-0.5 text-[16px] font-bold text-[var(--primary)]">
-                          {property.code}
-                        </span>
+                        {property.code ? (
+                          <span className="rounded-[8px] bg-[#EFF4FA] px-2 py-0.5 text-[16px] font-bold text-[var(--primary)]">
+                            {property.code}
+                          </span>
+                        ) : (
+                          <span className="rounded-[8px] border border-[var(--border)] bg-[#F5F2EC] px-2 py-0.5 text-[16px] font-semibold text-[var(--muted)]">
+                            Draft - code assigned on publish
+                          </span>
+                        )}
                         <StatusBadge status={property.status} />
                       </div>
                       <p className="mt-1 truncate text-[18px] font-bold text-[var(--ink)]">

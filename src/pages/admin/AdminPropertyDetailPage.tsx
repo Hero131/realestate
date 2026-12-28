@@ -16,6 +16,7 @@ import {
 import { supabase } from '@/lib/supabase'
 import { buildCallLink, buildWhatsAppLink, formatPrice } from '@/lib/format'
 import { getPropertyTypeMeta } from '@/lib/propertyTypes'
+import { parseGoogleMapsInput } from '@/lib/maps'
 import { parseYouTubeId, youTubeThumbnailUrl } from '@/lib/youtube'
 import {
   EditIcon,
@@ -195,6 +196,15 @@ export function AdminPropertyDetailPage() {
     priv?.sold_price,
   )
 
+  const parsedPublicMap = parseGoogleMapsInput(property.map_url)
+  const mapsOpenUrl =
+    parsedPublicMap?.url ??
+    (priv?.exact_address?.trim()
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          priv.exact_address.trim(),
+        )}`
+      : null)
+
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       {/* Top row */}
@@ -219,9 +229,15 @@ export function AdminPropertyDetailPage() {
 
       {/* Header badges */}
       <div className="flex flex-wrap items-center gap-2.5">
-        <span className="rounded-[12px] bg-[var(--primary)] px-3.5 py-1.5 text-[22px] font-extrabold leading-none text-white">
-          {property.code}
-        </span>
+        {property.code ? (
+          <span className="rounded-[12px] bg-[var(--primary)] px-3.5 py-1.5 text-[22px] font-extrabold leading-none text-white">
+            {property.code}
+          </span>
+        ) : (
+          <span className="rounded-[12px] border border-[var(--border)] bg-[#F5F2EC] px-3 py-1.5 text-[16px] font-semibold leading-none text-[var(--muted)]">
+            Draft - code assigned on publish
+          </span>
+        )}
         <StatusBadge status={property.status} />
         <span
           className={`inline-flex items-center rounded-full px-3 py-1.5 text-[16px] font-semibold leading-none ${
@@ -445,10 +461,10 @@ export function AdminPropertyDetailPage() {
               </div>
             )}
 
-            {priv.map_url && (
+            {mapsOpenUrl && (
               <div>
                 <a
-                  href={priv.map_url}
+                  href={mapsOpenUrl}
                   target="_blank"
                   rel="noreferrer"
                   className={buttonClasses({ variant: 'outline' })}

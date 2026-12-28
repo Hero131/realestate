@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/contexts/AuthContext'
 import {
+  duplicateProperty,
   fetchAdminProperties,
   markPropertyInStock,
   markPropertySold,
@@ -17,12 +18,14 @@ import {
 import { supabase } from '@/lib/supabase'
 import { formatPrice } from '@/lib/format'
 import {
+  CopyIcon,
   DotsIcon,
   EditIcon,
   PlusIcon,
   StarIcon,
   TrashIcon,
 } from '@/components/admin/AdminIcons'
+import { WhatsAppIcon } from '@/components/customer/PropertyIcons'
 import { MarkSoldSheet } from '@/components/admin/MarkSoldSheet'
 import { PinSlotDialog } from '@/components/admin/PinSlotDialog'
 import {
@@ -47,6 +50,7 @@ const FILTER_TABS: { value: StockFilter; label: string }[] = [
 
 export function PropertiesPage() {
   const { broker } = useAuth()
+  const navigate = useNavigate()
   const [properties, setProperties] = useState<AdminProperty[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<StockFilter>('in_stock')
@@ -252,6 +256,35 @@ export function PropertiesPage() {
     return property.status === 'published' && property.availability !== 'sold'
   }
 
+  function handleShareProperty(property: AdminProperty) {
+    if (!broker) return
+    const publicUrl = `${window.location.origin}/broker/${broker.slug}/properties/${property.id}`
+    const priceText = formatPrice(property.price_min, property.price_max)
+    const codePart = property.code ? ` Code ${property.code}.` : ''
+    const waUrl = new URL('https://wa.me/')
+    waUrl.searchParams.set(
+      'text',
+      `${property.title} - ${priceText}.${codePart} ${publicUrl}`,
+    )
+    window.open(waUrl.toString(), '_blank', 'noopener,noreferrer')
+  }
+
+  async function handleDuplicate(property: AdminProperty) {
+    if (!broker) return
+    setBusyId(property.id)
+    try {
+      const newId = await duplicateProperty(broker.id, property.id)
+      navigate(`/admin/properties/${newId}/edit`)
+    } catch (err) {
+      setToast({
+        message: err instanceof Error ? err.message : 'Could not duplicate property.',
+        variant: 'error',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -364,9 +397,15 @@ export function PropertiesPage() {
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-[8px] bg-[#EFF4FA] px-2.5 py-0.5 text-[16px] font-bold text-[var(--primary)]">
-                        {property.code}
-                      </span>
+                      {property.code ? (
+                        <span className="rounded-[8px] bg-[#EFF4FA] px-2.5 py-0.5 text-[16px] font-bold text-[var(--primary)]">
+                          {property.code}
+                        </span>
+                      ) : (
+                        <span className="rounded-[8px] border border-[var(--border)] bg-[#F5F2EC] px-2 py-0.5 text-[16px] font-semibold text-[var(--muted)]">
+                          Draft - code assigned on publish
+                        </span>
+                      )}
                       {property.featured_rank != null && (
                         <span className="inline-flex items-center gap-1 rounded-[8px] bg-[var(--primary)] px-2 py-0.5 text-[16px] font-bold text-white">
                           <StarIcon className="h-3.5 w-3.5" />
@@ -454,8 +493,30 @@ export function PropertiesPage() {
                     <DotsIcon className="h-5 w-5" />
                   </button>
 
+                  <button
+                    type="button"
+                    aria-label="Share on WhatsApp"
+                    onClick={() => handleShareProperty(property)}
+                    className="pressable inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] bg-[var(--whatsapp)] text-white hover:bg-[var(--whatsapp-hover)]"
+                  >
+                    <WhatsAppIcon className="h-5 w-5" />
+                  </button>
+
                   {isMenuOpen && (
                     <div className="absolute right-0 bottom-14 z-20 w-56 overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.14)]">
+                      <button
+                        type="button"
+                        disabled={busyId === property.id}
+                        onClick={() => {
+                          setMenuOpenId(null)
+                          handleDuplicate(property)
+                        }}
+                        className="flex min-h-[52px] w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[16px] font-semibold text-[var(--ink)] hover:bg-[#F3EFE8] disabled:opacity-40"
+                      >
+                        <CopyIcon className="h-5 w-5 text-[var(--primary)]" />
+                        <span>Duplicate</span>
+                      </button>
+
                       <button
                         type="button"
                         disabled={!canPin(property)}
@@ -521,7 +582,13 @@ export function PropertiesPage() {
                     className={isSold ? 'bg-[#FAF8F5] opacity-75' : 'bg-[var(--surface)]'}
                   >
                     <td className="px-4 py-3 font-bold text-[var(--primary)]">
-                      {property.code}
+                      {property.code ? (
+                        property.code
+                      ) : (
+                        <span className="text-[16px] font-medium text-[var(--muted)]">
+                          Draft
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3">
                       <div className="h-12 w-12 overflow-hidden rounded-[10px] bg-[#ECE8E1]">
@@ -586,6 +653,23 @@ export function PropertiesPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleShareProperty(property)}
+                          aria-label="Share on WhatsApp"
+                          className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] bg-[var(--whatsapp)] text-white hover:bg-[var(--whatsapp-hover)]"
+                        >
+                          <WhatsAppIcon className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === property.id}
+                          onClick={() => handleDuplicate(property)}
+                          aria-label="Duplicate property"
+                          className="pressable inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[10px] border border-[var(--border)] text-[var(--primary)] hover:bg-[#F3EFE8] disabled:opacity-40"
+                        >
+                          <CopyIcon className="h-4 w-4" />
+                        </button>
                         <Link
                           to={`/admin/properties/${property.id}/edit`}
                           className="pressable inline-flex min-h-[44px] items-center rounded-[10px] border border-[var(--border)] px-3 font-semibold text-[var(--ink)] hover:bg-[#F3EFE8]"
@@ -609,20 +693,6 @@ export function PropertiesPage() {
           </table>
         </Card>
       )}
-
-      {/* Mobile sticky [+ Add property] above bottom nav */}
-      <div
-        className="fixed right-4 z-30 lg:hidden"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom) + 80px)' }}
-      >
-        <Link
-          to="/admin/properties/new"
-          className="pressable inline-flex min-h-[56px] items-center gap-2 rounded-full bg-[var(--primary)] px-6 text-[18px] font-semibold text-white shadow-[0_6px_16px_rgba(0,0,0,0.22)] hover:bg-[var(--primary-hover)]"
-        >
-          <PlusIcon className="h-5 w-5 shrink-0" />
-          <span>Add property</span>
-        </Link>
-      </div>
 
       <MarkSoldSheet
         open={Boolean(soldTarget)}
