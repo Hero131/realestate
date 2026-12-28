@@ -396,7 +396,7 @@ export function PropertyFormPage() {
           .single()
         if (error) throw error
         propertyId = data.id
-        assignedCode = data.code
+        assignedCode = data.code ?? ''
       } else {
         const { data, error } = await supabase
           .from('properties')
@@ -405,7 +405,7 @@ export function PropertyFormPage() {
           .single()
         if (error) throw error
         propertyId = data.id
-        assignedCode = data.code
+        assignedCode = data.code ?? ''
       }
 
       // Sync pin rank safely (clear conflicting property first due to unique index)

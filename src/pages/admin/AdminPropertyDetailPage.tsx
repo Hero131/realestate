@@ -531,7 +531,7 @@ export function AdminPropertyDetailPage() {
 
       <MarkSoldSheet
         open={showSoldSheet}
-        code={property.code}
+        code={property.code ?? ''}
         title={property.title}
         defaultPrice={property.price_max ?? property.price_min ?? null}
         loading={busy}

@@ -137,12 +137,13 @@ export type Database = {
           bedrooms: number | null
           broker_id: string
           bullet_facts: string[]
-          code: string
+          code: string | null
           created_at: string
           featured_rank: number | null
           id: string
           is_featured: boolean
           location: string
+          map_url: string | null
           parking: number | null
           price_max: number | null
           price_min: number | null
@@ -159,12 +160,13 @@ export type Database = {
           bedrooms?: number | null
           broker_id: string
           bullet_facts?: string[]
-          code?: string
+          code?: string | null
           created_at?: string
           featured_rank?: number | null
           id?: string
           is_featured?: boolean
           location: string
+          map_url?: string | null
           parking?: number | null
           price_max?: number | null
           price_min?: number | null
@@ -181,12 +183,13 @@ export type Database = {
           bedrooms?: number | null
           broker_id?: string
           bullet_facts?: string[]
-          code?: string
+          code?: string | null
           created_at?: string
           featured_rank?: number | null
           id?: string
           is_featured?: boolean
           location?: string
+          map_url?: string | null
           parking?: number | null
           price_max?: number | null
           price_min?: number | null

@@ -202,7 +202,7 @@ export function PropertyDetailsPage() {
   }
 
   async function handleCopyCode() {
-    if (!property) return
+    if (!property?.code) return
     try {
       await navigator.clipboard.writeText(property.code)
       setToast({ message: `Code ${property.code} copied`, variant: 'success' })

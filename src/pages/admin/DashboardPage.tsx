@@ -115,7 +115,7 @@ export function DashboardPage() {
     const normalized = normalizePropertyCode(raw)
     if (normalized) {
       const match = properties.find(
-        (p) => p.code.toUpperCase() === normalized,
+        (p) => p.code?.toUpperCase() === normalized,
       )
       if (match) {
         navigate(`/admin/properties/${match.id}`)

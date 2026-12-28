@@ -41,7 +41,7 @@ export function FindPage() {
         if (initialQ) {
           const code = normalizePropertyCode(initialQ)
           if (code) {
-            const match = data.find((p) => p.code.toUpperCase() === code)
+            const match = data.find((p) => p.code?.toUpperCase() === code)
             if (match) {
               navigate(`/admin/properties/${match.id}`, { replace: true })
               return
@@ -67,7 +67,7 @@ export function FindPage() {
 
     const code = normalizePropertyCode(raw)
     if (code) {
-      const match = properties.find((p) => p.code.toUpperCase() === code)
+      const match = properties.find((p) => p.code?.toUpperCase() === code)
       if (match) {
         navigate(`/admin/properties/${match.id}`)
         return
@@ -85,13 +85,13 @@ export function FindPage() {
     const normalizedCode = normalizePropertyCode(q)
 
     return properties.filter((p) => {
-      if (normalizedCode && p.code.toUpperCase().includes(normalizedCode)) {
+      if (normalizedCode && p.code?.toUpperCase().includes(normalizedCode)) {
         return true
       }
       return (
         p.title.toLowerCase().includes(q) ||
         p.location.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q)
+        (p.code?.toLowerCase().includes(q) ?? false)
       )
     })
   }, [properties, query])

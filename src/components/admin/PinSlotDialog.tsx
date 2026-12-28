@@ -5,7 +5,7 @@ import { CloseIcon } from '@/components/customer/PropertyIcons'
 
 export type PinOccupant = {
   id: string
-  code: string
+  code: string | null
   title: string
   featured_rank: number | null
 }
