@@ -28,6 +28,8 @@ export function getPrimaryImage(
   return [...images].sort((a, b) => a.sort_order - b.sort_order)[0]
 }
 
+const publishedPropertiesCache = new Map<string, CatalogProperty[]>()
+
 export async function fetchPublishedProperties(
   brokerId: string,
 ): Promise<CatalogProperty[]> {
@@ -42,7 +44,94 @@ export async function fetchPublishedProperties(
     .order('updated_at', { ascending: false })
 
   if (error) throw error
-  return data ?? []
+  const rows = data ?? []
+  publishedPropertiesCache.set(brokerId, rows)
+  return rows
+}
+
+export async function fetchPublishedPropertiesCached(
+  brokerId: string,
+): Promise<CatalogProperty[]> {
+  const cached = publishedPropertiesCache.get(brokerId)
+  if (cached) return cached
+  return fetchPublishedProperties(brokerId)
+}
+
+export function getSimilarProperties(
+  current: Pick<
+    Property,
+    'id' | 'broker_id' | 'property_type' | 'location' | 'price_min' | 'bedrooms'
+  >,
+  allProperties: CatalogProperty[],
+  limit = 6,
+): CatalogProperty[] {
+  const candidates = allProperties.filter(
+    (item) =>
+      item.broker_id === current.broker_id &&
+      item.status === 'published' &&
+      item.availability !== 'sold' &&
+      item.id !== current.id,
+  )
+
+  if (candidates.length === 0) return []
+
+  const currentLoc = current.location.trim().toLowerCase()
+  const currentPrice = current.price_min
+
+  const scored = candidates.map((item) => {
+    let score = 0
+    if (item.property_type === current.property_type) score += 3
+    if (currentLoc && item.location.trim().toLowerCase() === currentLoc) score += 3
+    if (
+      currentPrice != null &&
+      currentPrice > 0 &&
+      item.price_min != null &&
+      item.price_min > 0 &&
+      Math.abs(item.price_min - currentPrice) / currentPrice <= 0.3
+    ) {
+      score += 2
+    }
+    if (
+      current.bedrooms != null &&
+      current.bedrooms > 0 &&
+      item.bedrooms === current.bedrooms
+    ) {
+      score += 1
+    }
+    return { item, score }
+  })
+
+  const compareTieBreak = (a: CatalogProperty, b: CatalogProperty): number => {
+    const aPinned = isPinnedProperty(a)
+    const bPinned = isPinnedProperty(b)
+    if (aPinned && bPinned) {
+      return (a.featured_rank as number) - (b.featured_rank as number)
+    }
+    if (aPinned) return -1
+    if (bPinned) return 1
+    const aTime = Date.parse(a.updated_at || a.created_at || '') || 0
+    const bTime = Date.parse(b.updated_at || b.created_at || '') || 0
+    return bTime - aTime
+  }
+
+  const positive = scored
+    .filter((entry) => entry.score > 0)
+    .sort((a, b) =>
+      b.score !== a.score ? b.score - a.score : compareTieBreak(a.item, b.item),
+    )
+    .map((entry) => entry.item)
+
+  if (positive.length > 0) {
+    return positive.slice(0, limit)
+  }
+
+  return [...candidates]
+    .sort((a, b) => {
+      const aTime = Date.parse(a.updated_at || a.created_at || '') || 0
+      const bTime = Date.parse(b.updated_at || b.created_at || '') || 0
+      return bTime - aTime
+    })
+    .slice(0, limit)
 }
 
 export async function fetchPropertyDetails(

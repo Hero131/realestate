@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import type { CustomerOutletContext } from '@/components/customer/CustomerLayout'
 import { EmiCalculator } from '@/components/customer/EmiCalculator'
 import { ExternalLinkIcon } from '@/components/admin/AdminIcons'
 import {
   AmenityIcon,
-  AreaIcon,
   BackIcon,
-  BedIcon,
-  CarIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
@@ -18,21 +15,29 @@ import {
   ShareIcon,
 } from '@/components/customer/PropertyIcons'
 import {
+  BottomSheet,
   Button,
   buttonClasses,
   Card,
-  Chip,
   EmptyState,
   Skeleton,
-  StatusBadge,
   Toast,
 } from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
+import {
+  calcDefaultMonthlyEmi,
+  DEFAULT_DOWN_PAYMENT_PCT,
+  DEFAULT_RATE,
+  DEFAULT_YEARS,
+} from '@/lib/emi'
 import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
 import { parseGoogleMapsInput } from '@/lib/maps'
 import {
   fetchPropertyDetails,
-  isPinnedProperty,
+  fetchPublishedPropertiesCached,
+  getPrimaryImage,
+  getSimilarProperties,
+  type CatalogProperty,
   type PropertyDetails,
 } from '@/lib/properties'
 import { getPropertyTypeMeta, PropertyTypeIcon } from '@/lib/propertyTypes'
@@ -42,6 +47,8 @@ import {
   youTubeMaxResThumbnailUrl,
   youTubeThumbnailUrl,
 } from '@/lib/youtube'
+
+type ActiveSheet = 'highlights' | 'nearby' | 'emi' | null
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
@@ -57,6 +64,7 @@ export function PropertyDetailsPage() {
   const [activeIndex, setActiveIndex] = useState(0)
   const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false)
   const [videoLightboxOpen, setVideoLightboxOpen] = useState(false)
+  const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null)
   const [thumbFallback, setThumbFallback] = useState(false)
   const [toast, setToast] = useState<{
     message: string
@@ -64,26 +72,25 @@ export function PropertyDetailsPage() {
   } | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
+  // Similar properties state
+  const [brokerProperties, setBrokerProperties] = useState<CatalogProperty[] | null>(null)
+  const [similarLoading, setSimilarLoading] = useState(false)
+  const [similarError, setSimilarError] = useState<string | null>(null)
+  const [similarExpanded, setSimilarExpanded] = useState(false)
+  const [similarRetryKey, setSimilarRetryKey] = useState(0)
+
   const galleryRef = useRef<HTMLDivElement>(null)
   const lightboxRef = useRef<HTMLDivElement>(null)
+  const emiTileRef = useRef<HTMLButtonElement>(null)
+  const similarSectionRef = useRef<HTMLElement>(null)
+  const hashHandledRef = useRef<string | null>(null)
 
-  const anyLightboxOpen = photoLightboxOpen || videoLightboxOpen
+  const anyOverlayOpen =
+    photoLightboxOpen || videoLightboxOpen || activeSheet !== null
 
-  const openPhotoLightbox = useCallback(
-    (open: boolean) => {
-      setPhotoLightboxOpen(open)
-      setLightboxOpen(open || videoLightboxOpen)
-    },
-    [setLightboxOpen, videoLightboxOpen],
-  )
-
-  const openVideoLightbox = useCallback(
-    (open: boolean) => {
-      setVideoLightboxOpen(open)
-      setLightboxOpen(open || photoLightboxOpen)
-    },
-    [setLightboxOpen, photoLightboxOpen],
-  )
+  useEffect(() => {
+    setLightboxOpen(anyOverlayOpen)
+  }, [anyOverlayOpen, setLightboxOpen])
 
   useEffect(() => {
     return () => {
@@ -92,6 +99,11 @@ export function PropertyDetailsPage() {
     }
   }, [setLightboxOpen, setWhatsappMessage])
 
+  const closeSheet = useCallback(() => {
+    setActiveSheet(null)
+  }, [])
+
+  // Load property details
   useEffect(() => {
     if (!broker?.id || !id) return
 
@@ -103,6 +115,9 @@ export function PropertyDetailsPage() {
       setLoading(true)
       setError(null)
       setThumbFallback(false)
+      setActiveSheet(null)
+      setSimilarExpanded(false)
+      hashHandledRef.current = null
 
       try {
         const data = await fetchPropertyDetails(brokerId, propertyId)
@@ -133,6 +148,35 @@ export function PropertyDetailsPage() {
     }
   }, [broker, id, reloadKey])
 
+  // Prefetch broker's published properties (cached in module memory)
+  useEffect(() => {
+    if (!broker?.id) return
+    const brokerId = broker.id
+    let active = true
+
+    setSimilarLoading(true)
+    setSimilarError(null)
+
+    fetchPublishedPropertiesCached(brokerId)
+      .then((rows) => {
+        if (active) setBrokerProperties(rows)
+      })
+      .catch((err) => {
+        if (active) {
+          setSimilarError(
+            err instanceof Error ? err.message : 'Could not load more properties.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setSimilarLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [broker?.id, similarRetryKey])
+
   useEffect(() => {
     if (!property) {
       setWhatsappMessage(null)
@@ -157,9 +201,16 @@ export function PropertyDetailsPage() {
   const hasVideo = Boolean(videoId)
   const images = property?.property_images ?? []
   const totalSlides = (hasVideo ? 1 : 0) + images.length
+  const emiPrice = property ? (property.price_min ?? property.price_max) : null
+  const showEmiTile = Boolean(
+    property &&
+      property.availability !== 'sold' &&
+      emiPrice != null &&
+      emiPrice > 0,
+  )
 
   useEffect(() => {
-    if (!anyLightboxOpen) return
+    if (!photoLightboxOpen && !videoLightboxOpen) return
 
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -178,7 +229,6 @@ export function PropertyDetailsPage() {
       if (event.key === 'Escape') {
         setPhotoLightboxOpen(false)
         setVideoLightboxOpen(false)
-        setLightboxOpen(false)
       }
     }
 
@@ -187,7 +237,27 @@ export function PropertyDetailsPage() {
       document.body.style.overflow = prevOverflow
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [anyLightboxOpen, photoLightboxOpen, hasVideo, activeIndex, setLightboxOpen])
+  }, [photoLightboxOpen, videoLightboxOpen, hasVideo, activeIndex])
+
+  // #emi hash: scroll to EMI tile and open its sheet automatically
+  useEffect(() => {
+    if (loading || !property || hash !== '#emi' || !showEmiTile) return
+    const key = `${property.id}#emi`
+    if (hashHandledRef.current === key) return
+    hashHandledRef.current = key
+
+    const timer = window.setTimeout(() => {
+      emiTileRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setActiveSheet('emi')
+    }, 80)
+
+    return () => window.clearTimeout(timer)
+  }, [loading, property, hash, showEmiTile])
+
+  const similarProperties = useMemo(() => {
+    if (!property || !brokerProperties) return []
+    return getSimilarProperties(property, brokerProperties, 6)
+  }, [property, brokerProperties])
 
   function handleGalleryScroll(container: HTMLDivElement) {
     if (container.clientWidth <= 0) return
@@ -235,17 +305,24 @@ export function PropertyDetailsPage() {
     window.open(waShare.toString(), '_blank', 'noopener,noreferrer')
   }
 
-  useEffect(() => {
-    if (loading || !property || hash !== '#emi') return
-    const timer = window.setTimeout(() => {
-      document.getElementById('emi')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }, 50)
-    return () => window.clearTimeout(timer)
-  }, [loading, property, hash])
+  function handleToggleSimilar() {
+    setSimilarExpanded((prev) => {
+      const next = !prev
+      if (next) {
+        requestAnimationFrame(() => {
+          similarSectionRef.current?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          })
+        })
+      }
+      return next
+    })
+  }
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl space-y-5">
+      <div className="mx-auto max-w-3xl space-y-4">
         <div className="flex items-center justify-between gap-3">
           <Skeleton className="h-[52px] w-28 rounded-[14px]" />
           <Skeleton className="h-[52px] w-28 rounded-[14px]" />
@@ -256,6 +333,10 @@ export function PropertyDetailsPage() {
           <Skeleton className="h-7 w-3/4" />
           <Skeleton className="h-5 w-1/2" />
         </Card>
+        <div className="grid grid-cols-2 gap-3">
+          <Skeleton className="h-[140px] w-full rounded-[16px]" />
+          <Skeleton className="h-[140px] w-full rounded-[16px]" />
+        </div>
       </div>
     )
   }
@@ -295,31 +376,46 @@ export function PropertyDetailsPage() {
 
   const typeMeta = getPropertyTypeMeta(property.property_type)
   const isSold = property.availability === 'sold'
-  const pinned = !isSold && isPinnedProperty(property)
   const callHref = buildCallLink(broker.phone)
   const activePhotoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
   const parsedMap = parseGoogleMapsInput(property.map_url)
-  const emiPrice = property.price_min ?? property.price_max
 
-  const keyFacts: { label: string; value: string; icon: 'bed' | 'size' | 'car' | 'type' }[] = []
+  // Key facts rows (max 4, skip empty rows)
+  const keyFactRows: { label: string; value: string }[] = []
+  const sizeParts: string[] = []
   if (property.bedrooms != null && property.bedrooms > 0) {
-    keyFacts.push({ label: 'Bedrooms', value: `${property.bedrooms} BHK`, icon: 'bed' })
+    sizeParts.push(`${property.bedrooms} BHK`)
   }
-  if (property.size_label?.trim()) {
-    keyFacts.push({ label: 'Size', value: property.size_label.trim(), icon: 'size' })
+  const sizeText = property.size_label?.trim()
+  if (sizeParts.length > 0 && sizeText) {
+    keyFactRows.push({ label: 'Size', value: `${sizeParts[0]} (${sizeText})` })
+  } else if (sizeParts.length > 0) {
+    keyFactRows.push({ label: 'Size', value: sizeParts[0] })
+  } else if (sizeText) {
+    keyFactRows.push({ label: 'Size', value: sizeText })
   }
-  if (property.parking != null && property.parking > 0) {
-    keyFacts.push({
-      label: 'Parking',
-      value: `${property.parking} ${property.parking === 1 ? 'space' : 'spaces'}`,
-      icon: 'car',
-    })
+  keyFactRows.push({ label: 'Type', value: typeMeta.label })
+  if (property.parking != null) {
+    keyFactRows.push({ label: 'Parking', value: property.parking > 0 ? 'Yes' : 'No' })
   }
-  keyFacts.push({ label: 'Type', value: typeMeta.label, icon: 'type' })
+  const visibleKeyFacts = keyFactRows.slice(0, 4)
+
+  const highlights = property.bullet_facts.filter((f) => f.trim().length > 0)
+  const showHighlightsTile = highlights.length > 0
+  const extraHighlightsCount = Math.max(0, highlights.length - 4)
+
+  const amenities = property.nearby_amenities
+  const showNearbyTile = amenities.length > 0
+  const extraAmenitiesCount = Math.max(0, amenities.length - 3)
+
+  const showRowB = showNearbyTile || showEmiTile
+  const showActionCol = Boolean(property.code || parsedMap)
+  const showSeeMoreButton =
+    similarLoading || Boolean(similarError) || similarProperties.length > 0
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      {/* Top bar */}
+    <div className="mx-auto max-w-3xl space-y-4">
+      {/* Top bar: Back & Share (untouched) */}
       <div className="flex items-center justify-between gap-3">
         <Link
           to={catalogPath}
@@ -335,7 +431,7 @@ export function PropertyDetailsPage() {
         </Button>
       </div>
 
-      {/* Sold banner */}
+      {/* Sold banner (untouched) */}
       {isSold && (
         <div
           role="status"
@@ -345,7 +441,7 @@ export function PropertyDetailsPage() {
         </div>
       )}
 
-      {/* Gallery (slide 1 = video tour if present) */}
+      {/* Gallery (untouched, slide 1 = video tour if present) */}
       <Card padding="none" className="relative overflow-hidden">
         {totalSlides > 0 ? (
           <>
@@ -357,7 +453,7 @@ export function PropertyDetailsPage() {
               {hasVideo && videoId && (
                 <button
                   type="button"
-                  onClick={() => openVideoLightbox(true)}
+                  onClick={() => setVideoLightboxOpen(true)}
                   aria-label="Play property tour video"
                   className="relative aspect-[4/3] w-full shrink-0 snap-center overflow-hidden bg-black"
                 >
@@ -369,7 +465,6 @@ export function PropertyDetailsPage() {
                     }
                     alt={`${property.title} video tour`}
                     onLoad={(event) => {
-                      // YouTube returns a 120x90 grey placeholder if maxresdefault is missing
                       if (!thumbFallback && event.currentTarget.naturalWidth <= 120) {
                         setThumbFallback(true)
                       }
@@ -398,7 +493,7 @@ export function PropertyDetailsPage() {
                   type="button"
                   onClick={() => {
                     setActiveIndex(hasVideo ? index + 1 : index)
-                    openPhotoLightbox(true)
+                    setPhotoLightboxOpen(true)
                   }}
                   aria-label={`View photo ${index + 1} full screen`}
                   className="aspect-[4/3] w-full shrink-0 snap-center bg-[#ECE8E1]"
@@ -437,151 +532,303 @@ export function PropertyDetailsPage() {
         )}
       </Card>
 
-      {/* Primary info card */}
-      <Card padding="lg" className="space-y-4">
-        {/* Price (left) + Code pill (right) */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p
-            className={`text-price-lg ${
-              isSold ? 'text-[var(--muted)]' : 'text-[var(--primary)]'
-            }`}
-          >
-            {formatPrice(property.price_min, property.price_max)}
-          </p>
-          <span className="inline-flex h-[36px] shrink-0 items-center rounded-[10px] border-2 border-[var(--primary)] bg-[var(--surface)] px-3 text-[16px] font-bold leading-none text-[var(--primary)]">
-            {property.code}
-          </span>
-        </div>
+      {/* 1. Full-width red video tour button (if video_url) */}
+      {hasVideo && (
+        <button
+          type="button"
+          onClick={() => setVideoLightboxOpen(true)}
+          className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#CC0000] px-5 text-[18px] font-bold text-white shadow-[0_2px_8px_rgba(204,0,0,0.25)] hover:bg-[#A80000]"
+        >
+          <PlayIcon className="h-5 w-5 shrink-0" />
+          <span>Watch full property tour</span>
+        </button>
+      )}
 
-        {/* Copy code button (52px) */}
-        <Button variant="outline" size="lg" onClick={handleCopyCode}>
-          <CopyIcon className="h-5 w-5" />
-          <span>Copy code</span>
-        </Button>
-
-        {/* Full-width red video tour button */}
-        {hasVideo && (
-          <button
-            type="button"
-            onClick={() => openVideoLightbox(true)}
-            className="pressable inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[14px] bg-[#CC0000] px-5 text-[18px] font-bold text-white shadow-[0_2px_8px_rgba(204,0,0,0.25)] hover:bg-[#A80000]"
-          >
-            <PlayIcon className="h-5 w-5 shrink-0" />
-            <span>Watch full property tour</span>
-          </button>
-        )}
-
-        <h1 className="text-[24px] font-extrabold leading-tight text-[var(--ink)] sm:text-[28px]">
-          {property.title}
-        </h1>
-
-        <p className="flex items-start gap-2 text-[18px] text-[var(--muted)]">
-          <PinIcon className="mt-0.5 h-5 w-5 shrink-0" />
-          <span>{property.location}</span>
-        </p>
-
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Chip>
-            <PropertyTypeIcon type={property.property_type} className="h-4 w-4 text-[var(--primary)]" />
-            <span>{typeMeta.shortLabel}</span>
-          </Chip>
-          {pinned && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--primary)] px-3 py-1.5 text-[16px] font-semibold leading-none text-white">
-              <span aria-hidden="true">★</span>
-              <span>Featured</span>
-            </span>
-          )}
-          {isSold ? (
-            <span className="inline-flex items-center rounded-full bg-[#991B1B] px-3 py-1.5 text-[16px] font-bold leading-none text-white">
-              SOLD
-            </span>
-          ) : (
-            <StatusBadge status={property.status} />
-          )}
-        </div>
-      </Card>
-
-      {/* Key facts */}
-      <Card padding="lg">
-        <h2 className="text-[20px] font-bold text-[var(--ink)]">Key facts</h2>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {keyFacts.map((fact) => (
-            <div
-              key={fact.label}
-              className="flex items-start gap-3 rounded-[14px] bg-[#F6F3EE] p-3.5"
+      {/* 2. TOP INFO CARD (two columns on >360px, drops under on <=360px) */}
+      <div className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
+        <div className="flex flex-col gap-3 min-[361px]:flex-row min-[361px]:items-start min-[361px]:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
+            <p
+              className={`text-price ${
+                isSold ? 'text-[var(--muted)]' : 'text-[var(--primary)]'
+              }`}
             >
-              <span className="mt-0.5 text-[var(--primary)]">
-                {fact.icon === 'bed' && <BedIcon className="h-5 w-5" />}
-                {fact.icon === 'size' && <AreaIcon className="h-5 w-5" />}
-                {fact.icon === 'car' && <CarIcon className="h-5 w-5" />}
-                {fact.icon === 'type' && (
-                  <PropertyTypeIcon type={property.property_type} className="h-5 w-5" />
-                )}
-              </span>
-              <div className="min-w-0">
+              {formatPrice(property.price_min, property.price_max)}
+            </p>
+            <h1 className="text-title text-[var(--ink)]">{property.title}</h1>
+            <p className="text-meta flex items-start gap-1.5 text-[var(--muted)]">
+              <PinIcon className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{property.location}</span>
+            </p>
+          </div>
+
+          {showActionCol && (
+            <div className="flex shrink-0 flex-row gap-2 min-[361px]:w-[126px] min-[361px]:flex-col">
+              {property.code && (
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  aria-label={`Copy property code ${property.code}`}
+                  className="pressable inline-flex h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--primary)] bg-[var(--surface)] px-2.5 text-[16px] font-bold leading-none text-[var(--primary)] hover:bg-[#EFF4FA] min-[361px]:w-full min-[361px]:flex-none"
+                >
+                  <span className="whitespace-nowrap">Code {property.code}</span>
+                  <CopyIcon className="h-4 w-4 shrink-0" />
+                </button>
+              )}
+
+              {parsedMap && (
+                <a
+                  href={parsedMap.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="pressable inline-flex h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[12px] border border-[var(--border)] bg-[#FAF8F5] px-2.5 text-[16px] font-bold leading-none text-[var(--ink)] hover:bg-[#F3EFE8] min-[361px]:w-full min-[361px]:flex-none"
+                >
+                  <PinIcon className="h-4 w-4 shrink-0 text-[var(--primary)]" />
+                  <span>Location</span>
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. TILE ROW A: Key facts + Highlights */}
+      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
+        <div
+          className={`flex min-h-[140px] flex-col rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] ${
+            !showHighlightsTile ? 'min-[340px]:col-span-2' : ''
+          }`}
+        >
+          <h2 className="text-[18px] font-bold leading-snug text-[var(--ink)]">
+            Key facts
+          </h2>
+          <div className="mt-3 space-y-2">
+            {visibleKeyFacts.map((fact) => (
+              <div
+                key={fact.label}
+                className="rounded-[12px] border border-[var(--border)] bg-[#FAF8F5] px-3 py-2"
+              >
                 <p className="text-[16px] font-medium leading-tight text-[var(--muted)]">
                   {fact.label}
                 </p>
-                <p className="mt-1 break-words text-[18px] font-bold leading-snug text-[var(--ink)]">
+                <p className="mt-0.5 break-words text-[18px] font-bold leading-snug text-[var(--ink)]">
                   {fact.value}
                 </p>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </Card>
 
-      {/* Highlights */}
-      {property.bullet_facts.length > 0 && (
-        <Card padding="lg">
-          <h2 className="text-[20px] font-bold text-[var(--ink)]">Highlights</h2>
-          <ul className="mt-4 space-y-3 text-[18px] text-[var(--ink)]">
-            {property.bullet_facts.map((fact) => (
-              <li key={fact} className="flex items-start gap-2.5">
-                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--published-bg)] text-[var(--published-ink)]">
-                  <CheckIcon className="h-4 w-4" />
-                </span>
-                <span>{fact}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      {/* EMI calculator (hidden for Price on request) */}
-      {emiPrice != null && emiPrice > 0 && (
-        <EmiCalculator propertyPrice={emiPrice} />
-      )}
-
-      {/* Nearby */}
-      {property.nearby_amenities.length > 0 && (
-        <Card padding="lg">
-          <h2 className="text-[20px] font-bold text-[var(--ink)]">Nearby</h2>
-          <ul className="mt-3 divide-y divide-[var(--border)]">
-            {property.nearby_amenities.map((amenity) => (
-              <li
-                key={amenity.id}
-                className="flex items-center justify-between gap-3 py-3 text-[18px]"
+        {showHighlightsTile && (
+          <div className="flex min-h-[140px] flex-col rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
+            <h2 className="text-[18px] font-bold leading-snug text-[var(--ink)]">
+              Highlights
+            </h2>
+            <ul className="mt-3 space-y-2 text-[16px] leading-snug text-[var(--ink)]">
+              {highlights.slice(0, 4).map((fact) => (
+                <li key={fact} className="flex items-start gap-2">
+                  <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--published-ink)]" />
+                  <span className="break-words">{fact}</span>
+                </li>
+              ))}
+            </ul>
+            {extraHighlightsCount > 0 && (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() => setActiveSheet('highlights')}
+                className="pressable mt-auto pt-3 text-left text-[16px] font-bold text-[var(--primary)] hover:underline"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F3EFE8] text-[var(--primary)]">
-                    <AmenityIcon category={amenity.category} className="h-5 w-5" />
-                  </span>
-                  <span className="truncate font-medium text-[var(--ink)]">
-                    {amenity.name}
-                  </span>
-                </div>
-                <span className="shrink-0 text-[16px] font-semibold text-[var(--muted)]">
-                  {amenity.travel_time}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Card>
+                +{extraHighlightsCount} more
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 4. TILE ROW B: Nearby + EMI */}
+      {showRowB && (
+        <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
+          {showNearbyTile && (
+            <div
+              className={`flex min-h-[140px] flex-col rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] ${
+                !showEmiTile ? 'min-[340px]:col-span-2' : ''
+              }`}
+            >
+              <h2 className="text-[18px] font-bold leading-snug text-[var(--ink)]">
+                Nearby
+              </h2>
+              <ul className="mt-3 space-y-2 text-[16px] leading-snug text-[var(--ink)]">
+                {amenities.slice(0, 3).map((amenity) => (
+                  <li
+                    key={amenity.id}
+                    className="flex items-start justify-between gap-2"
+                  >
+                    <span className="flex min-w-0 items-start gap-1.5">
+                      <AmenityIcon
+                        category={amenity.category}
+                        className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary)]"
+                      />
+                      <span className="break-words">{amenity.name}</span>
+                    </span>
+                    <span className="shrink-0 font-semibold text-[var(--muted)]">
+                      {amenity.travel_time}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {extraAmenitiesCount > 0 && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={() => setActiveSheet('nearby')}
+                  className="pressable mt-auto pt-3 text-left text-[16px] font-bold text-[var(--primary)] hover:underline"
+                >
+                  View all
+                </button>
+              )}
+            </div>
+          )}
+
+          {showEmiTile && emiPrice != null && (
+            <button
+              ref={emiTileRef}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setActiveSheet('emi')}
+              className={`pressable flex min-h-[140px] flex-col justify-between rounded-[16px] border border-[var(--primary)]/25 bg-[#EFF4FA] p-4 text-left shadow-[var(--shadow-soft)] hover:bg-[#E5EEF8] ${
+                !showNearbyTile ? 'min-[340px]:col-span-2' : ''
+              }`}
+            >
+              <span className="text-[18px] font-bold leading-snug text-[var(--ink)]">
+                EMI calculator
+              </span>
+              <div className="mt-3">
+                <p className="text-[24px] font-extrabold leading-tight tracking-[-0.02em] text-[var(--primary)]">
+                  ≈ {formatPrice(calcDefaultMonthlyEmi(emiPrice), null)}/mo
+                </p>
+                <p className="mt-1.5 text-[16px] font-medium leading-snug text-[var(--muted)]">
+                  {DEFAULT_DOWN_PAYMENT_PCT}% down · {DEFAULT_RATE}% · {DEFAULT_YEARS} yrs
+                </p>
+              </div>
+            </button>
+          )}
+        </div>
       )}
 
-      {/* Location (hidden when no map_url; still shown for sold properties) */}
-      {parsedMap && (
+      {/* 5. See more properties / Similar properties */}
+      {showSeeMoreButton && (
+        <section ref={similarSectionRef} className="space-y-4">
+          <button
+            type="button"
+            onClick={handleToggleSimilar}
+            aria-expanded={similarExpanded}
+            className="pressable inline-flex min-h-[56px] w-full items-center justify-center rounded-[14px] border-2 border-[var(--primary)] bg-[var(--surface)] px-5 text-[18px] font-bold text-[var(--primary)] hover:bg-[#EFF4FA]"
+          >
+            {similarExpanded ? 'Show less' : 'See more properties'}
+          </button>
+
+          {similarExpanded && (
+            <div className="space-y-3">
+              <h2 className="text-[20px] font-bold text-[var(--ink)]">
+                Similar properties
+              </h2>
+
+              {similarLoading && (
+                <div className="space-y-3">
+                  {[0, 1, 2].map((idx) => (
+                    <Skeleton key={idx} className="h-[112px] w-full rounded-[16px]" />
+                  ))}
+                </div>
+              )}
+
+              {!similarLoading && similarError && (
+                <EmptyState
+                  title="Could not load properties"
+                  message={similarError}
+                  action={
+                    <Button
+                      variant="primary"
+                      onClick={() => setSimilarRetryKey((k) => k + 1)}
+                    >
+                      Retry
+                    </Button>
+                  }
+                />
+              )}
+
+              {!similarLoading && !similarError && similarProperties.length > 0 && (
+                <ul className="space-y-3">
+                  {similarProperties.map((item) => {
+                    const thumb = getPrimaryImage(item.property_images)
+                    const itemMeta = getPropertyTypeMeta(item.property_type)
+                    return (
+                      <li key={item.id}>
+                        <Link
+                          to={`${basePath}/properties/${item.id}`}
+                          onClick={() => window.scrollTo({ top: 0, behavior: 'auto' })}
+                          className="pressable flex items-center gap-3 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-2.5 shadow-[var(--shadow-soft)] hover:border-[var(--primary)]/40"
+                        >
+                          <div className="h-[96px] w-[96px] shrink-0 overflow-hidden rounded-[12px] bg-[#ECE8E1]">
+                            {thumb ? (
+                              <img
+                                src={thumb.public_url}
+                                alt={thumb.alt_text ?? item.title}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div
+                                className={`flex h-full w-full items-center justify-center ${itemMeta.tintClass}`}
+                              >
+                                <PropertyTypeIcon
+                                  type={item.property_type}
+                                  className="h-7 w-7"
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-1 pr-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="truncate text-[20px] font-extrabold leading-tight text-[var(--primary)]">
+                                {formatPrice(item.price_min, item.price_max)}
+                              </p>
+                              {item.code && (
+                                <span className="shrink-0 rounded-[8px] border border-[var(--primary)] px-2 py-0.5 text-[16px] font-bold leading-none text-[var(--primary)]">
+                                  {item.code}
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-[18px] font-bold leading-snug text-[var(--ink)]">
+                              {item.title}
+                            </p>
+                            <p className="flex items-center gap-1 truncate text-[16px] font-medium text-[var(--muted)]">
+                              <PinIcon className="h-4 w-4 shrink-0" />
+                              <span className="truncate">{item.location}</span>
+                            </p>
+                          </div>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+
+              <Link
+                to={catalogPath}
+                onClick={() => window.scrollTo({ top: 0, behavior: 'auto' })}
+                className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
+              >
+                View all properties
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 6. Embedded Location map section (when embedUrl exists) */}
+      {parsedMap?.embedUrl && (
         <Card padding="lg" className="space-y-4">
           <div>
             <h2 className="text-[20px] font-bold text-[var(--ink)]">Location</h2>
@@ -591,18 +838,16 @@ export function PropertyDetailsPage() {
             </p>
           </div>
 
-          {parsedMap.embedUrl && (
-            <div className="aspect-[16/10] w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[#ECE8E1]">
-              <iframe
-                src={parsedMap.embedUrl}
-                title={`Map showing ${property.title} in ${property.location}`}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
-                className="h-full w-full border-0"
-              />
-            </div>
-          )}
+          <div className="aspect-[16/10] w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[#ECE8E1]">
+            <iframe
+              src={parsedMap.embedUrl}
+              title={`Map showing ${property.title} in ${property.location}`}
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+              className="h-full w-full border-0"
+            />
+          </div>
 
           <a
             href={parsedMap.url}
@@ -654,7 +899,62 @@ export function PropertyDetailsPage() {
         </div>
       </Card>
 
-      {/* Video tour lightbox player */}
+      {/* Bottom Sheets */}
+      <BottomSheet
+        open={activeSheet === 'highlights'}
+        title="Highlights"
+        onClose={closeSheet}
+      >
+        <ul className="space-y-3 text-[18px] text-[var(--ink)]">
+          {highlights.map((fact) => (
+            <li key={fact} className="flex items-start gap-2.5">
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--published-bg)] text-[var(--published-ink)]">
+                <CheckIcon className="h-4 w-4" />
+              </span>
+              <span className="break-words">{fact}</span>
+            </li>
+          ))}
+        </ul>
+      </BottomSheet>
+
+      <BottomSheet
+        open={activeSheet === 'nearby'}
+        title="Nearby"
+        onClose={closeSheet}
+      >
+        <ul className="divide-y divide-[var(--border)]">
+          {amenities.map((amenity) => (
+            <li
+              key={amenity.id}
+              className="flex items-center justify-between gap-3 py-3 text-[18px]"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[#F3EFE8] text-[var(--primary)]">
+                  <AmenityIcon category={amenity.category} className="h-5 w-5" />
+                </span>
+                <span className="break-words font-medium text-[var(--ink)]">
+                  {amenity.name}
+                </span>
+              </div>
+              <span className="shrink-0 text-[16px] font-semibold text-[var(--muted)]">
+                {amenity.travel_time}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </BottomSheet>
+
+      <BottomSheet
+        open={activeSheet === 'emi' && showEmiTile && emiPrice != null}
+        title="EMI calculator"
+        onClose={closeSheet}
+      >
+        {emiPrice != null && emiPrice > 0 && (
+          <EmiCalculator propertyPrice={emiPrice} />
+        )}
+      </BottomSheet>
+
+      {/* Video tour lightbox player (untouched) */}
       {videoLightboxOpen && videoId && (
         <div
           role="dialog"
@@ -668,7 +968,7 @@ export function PropertyDetailsPage() {
             </span>
             <button
               type="button"
-              onClick={() => openVideoLightbox(false)}
+              onClick={() => setVideoLightboxOpen(false)}
               aria-label="Close video player"
               className="pressable inline-flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
             >
@@ -690,7 +990,7 @@ export function PropertyDetailsPage() {
         </div>
       )}
 
-      {/* Full-screen photo lightbox */}
+      {/* Full-screen photo lightbox (untouched) */}
       {photoLightboxOpen && images.length > 0 && (
         <div
           role="dialog"
@@ -704,7 +1004,7 @@ export function PropertyDetailsPage() {
             </span>
             <button
               type="button"
-              onClick={() => openPhotoLightbox(false)}
+              onClick={() => setPhotoLightboxOpen(false)}
               aria-label="Close full-screen photos"
               className="pressable inline-flex h-[52px] w-[52px] items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
             >
