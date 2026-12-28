@@ -282,7 +282,6 @@ export async function duplicateProperty(
       size_label: source.size_label,
       parking: source.parking,
       bullet_facts: source.bullet_facts ?? [],
-      video_url: source.video_url,
       map_url: source.map_url,
       status: 'draft',
       availability: 'in_stock',
