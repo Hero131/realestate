@@ -48,7 +48,7 @@ import {
   youTubeThumbnailUrl,
 } from '@/lib/youtube'
 
-type ActiveSheet = 'highlights' | 'nearby' | 'emi' | null
+type ActiveSheet = 'nearby' | 'emi' | null
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
@@ -380,7 +380,7 @@ export function PropertyDetailsPage() {
   const activePhotoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
   const parsedMap = parseGoogleMapsInput(property.map_url)
 
-  // Key facts rows (max 4, skip empty rows)
+  // Key facts rows (no cap, skip empty rows)
   const keyFactRows: { label: string; value: string }[] = []
   const sizeParts: string[] = []
   if (property.bedrooms != null && property.bedrooms > 0) {
@@ -398,11 +398,8 @@ export function PropertyDetailsPage() {
   if (property.parking != null) {
     keyFactRows.push({ label: 'Parking', value: property.parking > 0 ? 'Yes' : 'No' })
   }
-  const visibleKeyFacts = keyFactRows.slice(0, 4)
 
   const highlights = property.bullet_facts.filter((f) => f.trim().length > 0)
-  const showHighlightsTile = highlights.length > 0
-  const extraHighlightsCount = Math.max(0, highlights.length - 4)
 
   const amenities = property.nearby_amenities
   const showNearbyTile = amenities.length > 0
@@ -592,59 +589,46 @@ export function PropertyDetailsPage() {
         </div>
       </div>
 
-      {/* 3. TILE ROW A: Key facts + Highlights */}
-      <div className="grid grid-cols-1 gap-3 min-[340px]:grid-cols-2">
-        <div
-          className={`flex min-h-[140px] flex-col rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)] ${
-            !showHighlightsTile ? 'min-[340px]:col-span-2' : ''
-          }`}
-        >
-          <h2 className="text-[18px] font-bold leading-snug text-[var(--ink)]">
+      {/* 3. KEY FACTS card (full-width) */}
+      {keyFactRows.length > 0 && (
+        <section className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
+          <h2 className="text-[20px] font-bold leading-snug text-[var(--ink)]">
             Key facts
           </h2>
-          <div className="mt-3 space-y-2">
-            {visibleKeyFacts.map((fact) => (
+          <div className="mt-3 space-y-3">
+            {keyFactRows.map((fact) => (
               <div
                 key={fact.label}
-                className="rounded-[12px] border border-[var(--border)] bg-[#FAF8F5] px-3 py-2"
+                className="flex flex-col gap-0.5 rounded-[12px] border border-[var(--border)] bg-[#FAF8F5] px-3.5 py-2.5 min-[361px]:flex-row min-[361px]:items-baseline min-[361px]:justify-between min-[361px]:gap-3"
               >
-                <p className="text-[16px] font-medium leading-tight text-[var(--muted)]">
+                <span className="shrink-0 text-[16px] font-medium leading-snug text-[var(--muted)]">
                   {fact.label}
-                </p>
-                <p className="mt-0.5 break-words text-[18px] font-bold leading-snug text-[var(--ink)]">
+                </span>
+                <span className="break-words text-[18px] font-bold leading-snug text-[var(--ink)] min-[361px]:text-right">
                   {fact.value}
-                </p>
+                </span>
               </div>
             ))}
           </div>
-        </div>
+        </section>
+      )}
 
-        {showHighlightsTile && (
-          <div className="flex min-h-[140px] flex-col rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
-            <h2 className="text-[18px] font-bold leading-snug text-[var(--ink)]">
-              Highlights
-            </h2>
-            <ul className="mt-3 space-y-2 text-[16px] leading-snug text-[var(--ink)]">
-              {highlights.slice(0, 4).map((fact) => (
-                <li key={fact} className="flex items-start gap-2">
-                  <CheckIcon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--published-ink)]" />
-                  <span className="break-words">{fact}</span>
-                </li>
-              ))}
-            </ul>
-            {extraHighlightsCount > 0 && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() => setActiveSheet('highlights')}
-                className="pressable mt-auto pt-3 text-left text-[16px] font-bold text-[var(--primary)] hover:underline"
-              >
-                +{extraHighlightsCount} more
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {/* 4. HIGHLIGHTS card (full-width, all items) */}
+      {highlights.length > 0 && (
+        <section className="rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-soft)]">
+          <h2 className="text-[20px] font-bold leading-snug text-[var(--ink)]">
+            Highlights
+          </h2>
+          <ul className="mt-3 space-y-3 text-[18px] leading-[1.5] text-[var(--ink)]">
+            {highlights.map((fact) => (
+              <li key={fact} className="flex items-start gap-2.5">
+                <CheckIcon className="mt-1 h-5 w-5 shrink-0 text-[var(--published-ink)]" />
+                <span className="break-words">{fact}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* 4. TILE ROW B: Nearby + EMI */}
       {showRowB && (
@@ -900,23 +884,6 @@ export function PropertyDetailsPage() {
       </Card>
 
       {/* Bottom Sheets */}
-      <BottomSheet
-        open={activeSheet === 'highlights'}
-        title="Highlights"
-        onClose={closeSheet}
-      >
-        <ul className="space-y-3 text-[18px] text-[var(--ink)]">
-          {highlights.map((fact) => (
-            <li key={fact} className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--published-bg)] text-[var(--published-ink)]">
-                <CheckIcon className="h-4 w-4" />
-              </span>
-              <span className="break-words">{fact}</span>
-            </li>
-          ))}
-        </ul>
-      </BottomSheet>
-
       <BottomSheet
         open={activeSheet === 'nearby'}
         title="Nearby"
