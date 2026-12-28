@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import type { CustomerOutletContext } from '@/components/customer/CustomerLayout'
+import { EmiCalculator } from '@/components/customer/EmiCalculator'
+import { ExternalLinkIcon } from '@/components/admin/AdminIcons'
 import {
   AmenityIcon,
   AreaIcon,
@@ -27,6 +29,7 @@ import {
 } from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
 import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
+import { parseGoogleMapsInput } from '@/lib/maps'
 import {
   fetchPropertyDetails,
   isPinnedProperty,
@@ -42,6 +45,7 @@ import {
 
 export function PropertyDetailsPage() {
   const { id } = useParams()
+  const { hash } = useLocation()
   const { basePath } = useTenant()
   const { broker, setLightboxOpen, setWhatsappMessage } =
     useOutletContext<CustomerOutletContext>()
@@ -231,6 +235,14 @@ export function PropertyDetailsPage() {
     window.open(waShare.toString(), '_blank', 'noopener,noreferrer')
   }
 
+  useEffect(() => {
+    if (loading || !property || hash !== '#emi') return
+    const timer = window.setTimeout(() => {
+      document.getElementById('emi')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 50)
+    return () => window.clearTimeout(timer)
+  }, [loading, property, hash])
+
   if (loading) {
     return (
       <div className="mx-auto max-w-3xl space-y-5">
@@ -286,6 +298,8 @@ export function PropertyDetailsPage() {
   const pinned = !isSold && isPinnedProperty(property)
   const callHref = buildCallLink(broker.phone)
   const activePhotoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
+  const parsedMap = parseGoogleMapsInput(property.map_url)
+  const emiPrice = property.price_min ?? property.price_max
 
   const keyFacts: { label: string; value: string; icon: 'bed' | 'size' | 'car' | 'type' }[] = []
   if (property.bedrooms != null && property.bedrooms > 0) {
@@ -534,6 +548,11 @@ export function PropertyDetailsPage() {
         </Card>
       )}
 
+      {/* EMI calculator (hidden for Price on request) */}
+      {emiPrice != null && emiPrice > 0 && (
+        <EmiCalculator propertyPrice={emiPrice} />
+      )}
+
       {/* Nearby */}
       {property.nearby_amenities.length > 0 && (
         <Card padding="lg">
@@ -558,6 +577,42 @@ export function PropertyDetailsPage() {
               </li>
             ))}
           </ul>
+        </Card>
+      )}
+
+      {/* Location (hidden when no map_url; still shown for sold properties) */}
+      {parsedMap && (
+        <Card padding="lg" className="space-y-4">
+          <div>
+            <h2 className="text-[20px] font-bold text-[var(--ink)]">Location</h2>
+            <p className="mt-1.5 flex items-start gap-2 text-[18px] text-[var(--muted)]">
+              <PinIcon className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>{property.location}</span>
+            </p>
+          </div>
+
+          {parsedMap.embedUrl && (
+            <div className="aspect-[16/10] w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[#ECE8E1]">
+              <iframe
+                src={parsedMap.embedUrl}
+                title={`Map showing ${property.title} in ${property.location}`}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                allowFullScreen
+                className="h-full w-full border-0"
+              />
+            </div>
+          )}
+
+          <a
+            href={parsedMap.url}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
+          >
+            <ExternalLinkIcon className="h-5 w-5 shrink-0" />
+            <span>Open in Google Maps</span>
+          </a>
         </Card>
       )}
 

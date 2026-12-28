@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTenant } from '@/contexts/TenantContext'
+import { calcDefaultMonthlyEmi } from '@/lib/emi'
 import { formatPrice } from '@/lib/format'
 import {
   getPrimaryImage,
@@ -23,6 +24,12 @@ export function PropertyCard({ property }: PropertyCardProps) {
   const isSold = property.availability === 'sold'
   const pinned = !isSold && isPinnedProperty(property)
   const hasVideo = Boolean(parseYouTubeId(property.video_url))
+  const emiPrice = property.price_min ?? property.price_max
+  const showEmi = !isSold && emiPrice != null && emiPrice > 0
+  const emiFromText = showEmi
+    ? `EMI from ≈ ${formatPrice(calcDefaultMonthlyEmi(emiPrice), null)}/month`
+    : null
+  const detailsUrl = `${basePath}/properties/${property.id}`
 
   const factChips: string[] = []
   if (property.bedrooms != null && property.bedrooms > 0) {
@@ -55,11 +62,8 @@ export function PropertyCard({ property }: PropertyCardProps) {
       : null
 
   return (
-    <Link
-      to={`${basePath}/properties/${property.id}`}
-      className="pressable block rounded-[16px]"
-    >
-      <Card padding="none" className="flex h-full flex-col overflow-hidden">
+    <Card padding="none" className="flex h-full flex-col overflow-hidden">
+      <Link to={detailsUrl} className="pressable block">
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#ECE8E1]">
           {image ? (
             <img
@@ -126,8 +130,10 @@ export function PropertyCard({ property }: PropertyCardProps) {
             </span>
           )}
         </div>
+      </Link>
 
-        <div className="flex flex-1 flex-col p-4 sm:p-5">
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <Link to={detailsUrl} className="block">
           {/* Price (left) + Code pill (right) */}
           <div className="flex items-center justify-between gap-2">
             <p
@@ -158,20 +164,32 @@ export function PropertyCard({ property }: PropertyCardProps) {
               ))}
             </div>
           )}
+        </Link>
 
-          {nearText && (
-            <p className="text-meta mt-3 line-clamp-1 text-[var(--muted)]">
-              Near: {nearText}
-            </p>
-          )}
+        {emiFromText && (
+          <Link
+            to={`${detailsUrl}#emi`}
+            className="mt-3 inline-flex min-h-[36px] items-center text-[16px] font-semibold text-[var(--primary)] hover:underline"
+          >
+            {emiFromText}
+          </Link>
+        )}
 
-          <div className="mt-auto pt-4">
-            <span className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}>
-              View details
-            </span>
-          </div>
+        {nearText && (
+          <p className="text-meta mt-2 line-clamp-1 text-[var(--muted)]">
+            Near: {nearText}
+          </p>
+        )}
+
+        <div className="mt-auto pt-4">
+          <Link
+            to={detailsUrl}
+            className={buttonClasses({ variant: 'outline', size: 'lg', fullWidth: true })}
+          >
+            View details
+          </Link>
         </div>
-      </Card>
-    </Link>
+      </div>
+    </Card>
   )
 }
