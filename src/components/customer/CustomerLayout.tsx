@@ -18,19 +18,13 @@ export type CustomerOutletContext = {
 
 export function CustomerLayout() {
   const { broker, isSlugRoute, loading, error, devHint } = useTenant()
-  const [propertyCount, setPropertyCount] = useState<number | null>(null)
+  const [, setPropertyCount] = useState<number | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [whatsappMessage, setWhatsappMessage] = useState<string | null>(null)
 
   if (loading) {
     return (
       <div className="min-h-screen bg-[var(--bg)]">
-        <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-          <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-            <div className="skeleton-shimmer h-7 w-48 rounded-[10px]" />
-            <div className="skeleton-shimmer mt-2 h-5 w-36 rounded-[10px]" />
-          </div>
-        </header>
         <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
           <div className="grid gap-4 md:grid-cols-2 min-[1100px]:grid-cols-3">
             {[0, 1, 2].map((idx) => (
@@ -79,11 +73,6 @@ export function CustomerLayout() {
     whatsappMessage ?? DEFAULT_CATALOG_WHATSAPP_MESSAGE,
   )
 
-  const countLabel =
-    propertyCount === null
-      ? 'Property listings'
-      : `${propertyCount} ${propertyCount === 1 ? 'property' : 'properties'} available`
-
   const outletContext: CustomerOutletContext = {
     broker,
     setPropertyCount,
@@ -93,18 +82,7 @@ export function CustomerLayout() {
 
   return (
     <div className="min-h-screen bg-[var(--bg)] pb-[120px]">
-      <header className="border-b border-[var(--border)] bg-[var(--surface)]">
-        <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
-          <h1 className="text-[22px] font-extrabold leading-tight tracking-[-0.015em] text-[var(--primary)] sm:text-[26px]">
-            {broker.company_name}
-          </h1>
-          <p className="mt-1 text-[16px] font-medium text-[var(--muted)]">
-            {countLabel}
-          </p>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
         <Outlet context={outletContext} />
       </main>
 
