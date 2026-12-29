@@ -1,4 +1,3 @@
-export { BottomSheet, type BottomSheetProps } from './BottomSheet'
 export { Button, buttonClasses, type ButtonProps, type ButtonSize, type ButtonVariant } from './Button'
 export { Card, type CardProps } from './Card'
 export { Chip, type ChipButtonProps } from './Chip'
