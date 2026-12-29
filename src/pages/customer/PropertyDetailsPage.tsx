@@ -11,7 +11,6 @@ import {
   CarIcon,
   CheckIcon,
   CloseIcon,
-  CopyIcon,
   PhoneIcon,
   PinIcon,
   PlayIcon,
@@ -24,7 +23,6 @@ import {
   EmptyState,
   Skeleton,
   StatusBadge,
-  Toast,
 } from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
 import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
@@ -57,10 +55,6 @@ export function PropertyDetailsPage() {
   const [photoLightboxOpen, setPhotoLightboxOpen] = useState(false)
   const [videoLightboxOpen, setVideoLightboxOpen] = useState(false)
   const [thumbFallback, setThumbFallback] = useState(false)
-  const [toast, setToast] = useState<{
-    message: string
-    variant: 'success' | 'error'
-  } | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   const galleryRef = useRef<HTMLDivElement>(null)
@@ -201,16 +195,6 @@ export function PropertyDetailsPage() {
     const nextPhotoIdx = Math.round(container.scrollLeft / container.clientWidth)
     if (nextPhotoIdx >= 0 && nextPhotoIdx < images.length) {
       setActiveIndex(hasVideo ? nextPhotoIdx + 1 : nextPhotoIdx)
-    }
-  }
-
-  async function handleCopyCode() {
-    if (!property?.code) return
-    try {
-      await navigator.clipboard.writeText(property.code)
-      setToast({ message: `Code ${property.code} copied`, variant: 'success' })
-    } catch {
-      setToast({ message: 'Could not copy code.', variant: 'error' })
     }
   }
 
@@ -452,11 +436,18 @@ export function PropertyDetailsPage() {
           </span>
         </div>
 
-        {/* Copy code button (52px) */}
-        <Button variant="outline" size="lg" onClick={handleCopyCode}>
-          <CopyIcon className="h-5 w-5" />
-          <span>Copy code</span>
-        </Button>
+        {/* Open in Google Maps button (52px) */}
+        {parsedMap && (
+          <a
+            href={parsedMap.url}
+            target="_blank"
+            rel="noreferrer"
+            className={buttonClasses({ variant: 'outline', size: 'lg' })}
+          >
+            <ExternalLinkIcon className="h-5 w-5 shrink-0" />
+            <span>Open in Google Maps</span>
+          </a>
+        )}
 
         {/* Full-width red video tour button */}
         {hasVideo && (
@@ -547,11 +538,6 @@ export function PropertyDetailsPage() {
         </section>
       )}
 
-      {/* EMI calculator (hidden for Price on request) */}
-      {emiPrice != null && emiPrice > 0 && (
-        <EmiCalculator propertyPrice={emiPrice} />
-      )}
-
       {/* Nearby */}
       {property.nearby_amenities.length > 0 && (
         <section className="border-t border-[var(--border)] pt-6">
@@ -577,6 +563,11 @@ export function PropertyDetailsPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {/* EMI calculator (hidden for Price on request) */}
+      {emiPrice != null && emiPrice > 0 && (
+        <EmiCalculator propertyPrice={emiPrice} />
       )}
 
       {/* Location (hidden when no map_url; still shown for sold properties) */}
@@ -732,13 +723,6 @@ export function PropertyDetailsPage() {
         </div>
       )}
 
-      {toast && (
-        <Toast
-          message={toast.message}
-          variant={toast.variant}
-          onClose={() => setToast(null)}
-        />
-      )}
     </div>
   )
 }
