@@ -20,7 +20,6 @@ import {
 import {
   Button,
   buttonClasses,
-  Card,
   Chip,
   EmptyState,
   Skeleton,
@@ -251,11 +250,11 @@ export function PropertyDetailsPage() {
           <Skeleton className="h-[52px] w-28 rounded-[14px]" />
         </div>
         <Skeleton className="aspect-[4/3] w-full rounded-[16px]" />
-        <Card className="space-y-3">
+        <div className="space-y-3">
           <Skeleton className="h-9 w-44" />
           <Skeleton className="h-7 w-3/4" />
           <Skeleton className="h-5 w-1/2" />
-        </Card>
+        </div>
       </div>
     )
   }
@@ -346,7 +345,7 @@ export function PropertyDetailsPage() {
       )}
 
       {/* Gallery (slide 1 = video tour if present) */}
-      <Card padding="none" className="relative overflow-hidden">
+      <div className="relative overflow-hidden rounded-[16px] bg-[#ECE8E1]">
         {totalSlides > 0 ? (
           <>
             <div
@@ -435,10 +434,10 @@ export function PropertyDetailsPage() {
             <span className="text-[18px] font-medium">No photo</span>
           </div>
         )}
-      </Card>
+      </div>
 
-      {/* Primary info card */}
-      <Card padding="lg" className="space-y-4">
+      {/* Primary info */}
+      <section className="space-y-4">
         {/* Price (left) + Code pill (right) */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p
@@ -499,16 +498,16 @@ export function PropertyDetailsPage() {
             <StatusBadge status={property.status} />
           )}
         </div>
-      </Card>
+      </section>
 
       {/* Key facts */}
-      <Card padding="lg">
+      <section className="border-t border-[var(--border)] pt-6">
         <h2 className="text-[20px] font-bold text-[var(--ink)]">Key facts</h2>
-        <div className="mt-4 grid grid-cols-2 gap-3">
+        <div className="mt-4 grid grid-cols-2 gap-4">
           {keyFacts.map((fact) => (
             <div
               key={fact.label}
-              className="flex items-start gap-3 rounded-[14px] bg-[#F6F3EE] p-3.5"
+              className="flex items-start gap-3"
             >
               <span className="mt-0.5 text-[var(--primary)]">
                 {fact.icon === 'bed' && <BedIcon className="h-5 w-5" />}
@@ -529,11 +528,11 @@ export function PropertyDetailsPage() {
             </div>
           ))}
         </div>
-      </Card>
+      </section>
 
       {/* Highlights */}
       {property.bullet_facts.length > 0 && (
-        <Card padding="lg">
+        <section className="border-t border-[var(--border)] pt-6">
           <h2 className="text-[20px] font-bold text-[var(--ink)]">Highlights</h2>
           <ul className="mt-4 space-y-3 text-[18px] text-[var(--ink)]">
             {property.bullet_facts.map((fact) => (
@@ -545,7 +544,7 @@ export function PropertyDetailsPage() {
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
       {/* EMI calculator (hidden for Price on request) */}
@@ -555,7 +554,7 @@ export function PropertyDetailsPage() {
 
       {/* Nearby */}
       {property.nearby_amenities.length > 0 && (
-        <Card padding="lg">
+        <section className="border-t border-[var(--border)] pt-6">
           <h2 className="text-[20px] font-bold text-[var(--ink)]">Nearby</h2>
           <ul className="mt-3 divide-y divide-[var(--border)]">
             {property.nearby_amenities.map((amenity) => (
@@ -577,12 +576,12 @@ export function PropertyDetailsPage() {
               </li>
             ))}
           </ul>
-        </Card>
+        </section>
       )}
 
       {/* Location (hidden when no map_url; still shown for sold properties) */}
       {parsedMap && (
-        <Card padding="lg" className="space-y-4">
+        <section className="space-y-4 border-t border-[var(--border)] pt-6">
           <div>
             <h2 className="text-[20px] font-bold text-[var(--ink)]">Location</h2>
             <p className="mt-1.5 flex items-start gap-2 text-[18px] text-[var(--muted)]">
@@ -613,11 +612,11 @@ export function PropertyDetailsPage() {
             <ExternalLinkIcon className="h-5 w-5 shrink-0" />
             <span>Open in Google Maps</span>
           </a>
-        </Card>
+        </section>
       )}
 
       {/* Listed by */}
-      <Card padding="lg" className="space-y-4">
+      <section className="space-y-4 border-t border-[var(--border)] pt-6">
         <div>
           <h2 className="text-[20px] font-bold text-[var(--ink)]">Listed by</h2>
           <p className="mt-2 text-[20px] font-extrabold text-[var(--primary)]">
@@ -652,7 +651,7 @@ export function PropertyDetailsPage() {
             </a>
           )}
         </div>
-      </Card>
+      </section>
 
       {/* Video tour lightbox player */}
       {videoLightboxOpen && videoId && (

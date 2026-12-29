@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Chip } from '@/components/ui'
+import { Chip } from '@/components/ui'
 import { formatPrice } from '@/lib/format'
 import {
   calcEmi,
@@ -38,7 +38,7 @@ export function EmiCalculator({ propertyPrice }: EmiCalculatorProps) {
   }
 
   return (
-    <Card id="emi" padding="lg" className="scroll-mt-6 space-y-5">
+    <section id="emi" className="scroll-mt-6 space-y-5 border-t border-[var(--border)] pt-6">
       <div>
         <h2 className="text-[20px] font-bold text-[var(--ink)]">
           EMI calculator
@@ -153,6 +153,6 @@ export function EmiCalculator({ propertyPrice }: EmiCalculatorProps) {
       <p className="text-[16px] text-[var(--muted)]">
         Approximate. Your bank&apos;s rate and charges may differ.
       </p>
-    </Card>
+    </section>
   )
 }
