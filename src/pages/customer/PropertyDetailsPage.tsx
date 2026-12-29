@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import type { CustomerOutletContext } from '@/components/customer/CustomerLayout'
 import { EmiCalculator } from '@/components/customer/EmiCalculator'
-import { PropertyCard } from '@/components/customer/PropertyCard'
 import { ExternalLinkIcon } from '@/components/admin/AdminIcons'
 import {
   AmenityIcon,
@@ -30,6 +29,7 @@ import { parseGoogleMapsInput } from '@/lib/maps'
 import {
   fetchPropertyDetails,
   fetchSuggestedProperties,
+  getPrimaryImage,
   isPinnedProperty,
   type CatalogProperty,
   type PropertyDetails,
@@ -582,12 +582,55 @@ export function PropertyDetailsPage() {
 
       {/* You may like */}
       {suggested.length > 0 && (
-        <section className="space-y-4 border-t border-[var(--border)] pt-6">
+        <section className="space-y-3 border-t border-[var(--border)] pt-6">
           <h2 className="text-[20px] font-bold text-[var(--ink)]">You may like</h2>
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {suggested.map((item) => (
-              <PropertyCard key={item.id} property={item} />
-            ))}
+          <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+            {suggested.map((item) => {
+              const thumb = getPrimaryImage(item.property_images)
+              const itemType = getPropertyTypeMeta(item.property_type)
+              const itemUrl = `${basePath}/properties/${item.id}`
+              return (
+                <Link
+                  key={item.id}
+                  to={itemUrl}
+                  className="pressable block w-[196px] shrink-0 snap-start overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] shadow-[0_1px_3px_rgba(0,0,0,0.08)] sm:w-[220px]"
+                >
+                  <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#ECE8E1]">
+                    {thumb ? (
+                      <img
+                        src={thumb.public_url}
+                        alt={thumb.alt_text ?? item.title}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div
+                        className={`flex h-full w-full items-center justify-center ${itemType.tintClass}`}
+                      >
+                        <PropertyTypeIcon type={item.property_type} className="h-8 w-8" />
+                      </div>
+                    )}
+                    {item.code && (
+                      <span className="absolute right-2 bottom-2 rounded-[8px] bg-white/95 px-2 py-0.5 text-[16px] font-bold leading-none text-[var(--primary)] shadow-[0_1px_4px_rgba(0,0,0,0.18)]">
+                        {item.code}
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-3">
+                    <p className="truncate text-[18px] font-extrabold leading-tight text-[var(--primary)]">
+                      {formatPrice(item.price_min, item.price_max)}
+                    </p>
+                    <h3 className="mt-1 line-clamp-2 text-[16px] font-bold leading-snug text-[var(--ink)]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 flex items-center gap-1 text-[16px] text-[var(--muted)]">
+                      <PinIcon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{item.location}</span>
+                    </p>
+                  </div>
+                </Link>
+              )
+            })}
           </div>
         </section>
       )}
