@@ -73,6 +73,69 @@ export async function fetchPropertyDetails(
   }
 }
 
+export async function fetchSuggestedProperties(
+  brokerId: string,
+  current: Pick<Property, 'id' | 'property_type' | 'location' | 'price_min' | 'price_max'>,
+  limit = 3,
+): Promise<CatalogProperty[]> {
+  const { data, error } = await supabase
+    .from('properties')
+    .select(
+      '*, property_images(id, public_url, sort_order, alt_text), nearby_amenities(id, name, category, travel_time, sort_order)',
+    )
+    .eq('broker_id', brokerId)
+    .eq('status', 'published')
+    .eq('availability', 'in_stock')
+    .neq('id', current.id)
+    .order('is_featured', { ascending: false })
+    .order('updated_at', { ascending: false })
+    .limit(24)
+
+  if (error) throw error
+  const candidates = data ?? []
+  const currentType = current.property_type.trim().toLowerCase()
+  const currentLoc = current.location.trim().toLowerCase()
+  const currentPrice = current.price_min ?? current.price_max
+
+  function score(item: CatalogProperty): number {
+    let points = 0
+    if (item.property_type.trim().toLowerCase() === currentType) {
+      points += 3
+    }
+    const itemLoc = item.location.trim().toLowerCase()
+    if (
+      currentLoc &&
+      itemLoc &&
+      (itemLoc === currentLoc ||
+        itemLoc.includes(currentLoc) ||
+        currentLoc.includes(itemLoc))
+    ) {
+      points += 2
+    }
+    const itemPrice = item.price_min ?? item.price_max
+    if (currentPrice && itemPrice && currentPrice > 0 && itemPrice > 0) {
+      const ratio = itemPrice / currentPrice
+      if (ratio >= 0.6 && ratio <= 1.4) {
+        points += 1
+      }
+    }
+    if (isPinnedProperty(item)) {
+      points += 0.5
+    }
+    return points
+  }
+
+  return [...candidates]
+    .sort((a, b) => {
+      const diff = score(b) - score(a)
+      if (diff !== 0) return diff
+      const aTime = Date.parse(a.updated_at || a.created_at || '') || 0
+      const bTime = Date.parse(b.updated_at || b.created_at || '') || 0
+      return bTime - aTime
+    })
+    .slice(0, limit)
+}
+
 export function filterProperties(
   properties: CatalogProperty[],
   filters: CatalogFilters,

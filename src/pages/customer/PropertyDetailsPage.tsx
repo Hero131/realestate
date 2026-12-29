@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import type { CustomerOutletContext } from '@/components/customer/CustomerLayout'
 import { EmiCalculator } from '@/components/customer/EmiCalculator'
+import { PropertyCard } from '@/components/customer/PropertyCard'
 import { ExternalLinkIcon } from '@/components/admin/AdminIcons'
 import {
   AmenityIcon,
@@ -11,7 +12,6 @@ import {
   CarIcon,
   CheckIcon,
   CloseIcon,
-  PhoneIcon,
   PinIcon,
   PlayIcon,
   ShareIcon,
@@ -25,11 +25,13 @@ import {
   StatusBadge,
 } from '@/components/ui'
 import { useTenant } from '@/contexts/TenantContext'
-import { buildCallLink, formatPrice, propertyShareUrl } from '@/lib/format'
+import { formatPrice, propertyShareUrl } from '@/lib/format'
 import { parseGoogleMapsInput } from '@/lib/maps'
 import {
   fetchPropertyDetails,
+  fetchSuggestedProperties,
   isPinnedProperty,
+  type CatalogProperty,
   type PropertyDetails,
 } from '@/lib/properties'
 import { getPropertyTypeMeta, PropertyTypeIcon } from '@/lib/propertyTypes'
@@ -49,6 +51,7 @@ export function PropertyDetailsPage() {
   const catalogPath = basePath || '/'
 
   const [property, setProperty] = useState<PropertyDetails | null>(null)
+  const [suggested, setSuggested] = useState<CatalogProperty[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -103,10 +106,18 @@ export function PropertyDetailsPage() {
 
         if (!data) {
           setProperty(null)
+          setSuggested([])
           setError('Property not found.')
         } else {
           setProperty(data)
           setActiveIndex(0)
+          fetchSuggestedProperties(brokerId, data, 3)
+            .then((items) => {
+              if (active) setSuggested(items)
+            })
+            .catch(() => {
+              if (active) setSuggested([])
+            })
         }
       } catch (err) {
         if (!active) return
@@ -279,7 +290,6 @@ export function PropertyDetailsPage() {
   const typeMeta = getPropertyTypeMeta(property.property_type)
   const isSold = property.availability === 'sold'
   const pinned = !isSold && isPinnedProperty(property)
-  const callHref = buildCallLink(broker.phone)
   const activePhotoIndex = hasVideo ? Math.max(0, activeIndex - 1) : activeIndex
   const parsedMap = parseGoogleMapsInput(property.map_url)
   const emiPrice = property.price_min ?? property.price_max
@@ -570,79 +580,17 @@ export function PropertyDetailsPage() {
         <EmiCalculator propertyPrice={emiPrice} />
       )}
 
-      {/* Location (hidden when no map_url; still shown for sold properties) */}
-      {parsedMap && (
+      {/* You may like */}
+      {suggested.length > 0 && (
         <section className="space-y-4 border-t border-[var(--border)] pt-6">
-          <div>
-            <h2 className="text-[20px] font-bold text-[var(--ink)]">Location</h2>
-            <p className="mt-1.5 flex items-start gap-2 text-[18px] text-[var(--muted)]">
-              <PinIcon className="mt-0.5 h-5 w-5 shrink-0" />
-              <span>{property.location}</span>
-            </p>
+          <h2 className="text-[20px] font-bold text-[var(--ink)]">You may like</h2>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            {suggested.map((item) => (
+              <PropertyCard key={item.id} property={item} />
+            ))}
           </div>
-
-          {parsedMap.embedUrl && (
-            <div className="aspect-[16/10] w-full overflow-hidden rounded-[14px] border border-[var(--border)] bg-[#ECE8E1]">
-              <iframe
-                src={parsedMap.embedUrl}
-                title={`Map showing ${property.title} in ${property.location}`}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                allowFullScreen
-                className="h-full w-full border-0"
-              />
-            </div>
-          )}
-
-          <a
-            href={parsedMap.url}
-            target="_blank"
-            rel="noreferrer"
-            className={buttonClasses({ variant: 'primary', size: 'xl', fullWidth: true })}
-          >
-            <ExternalLinkIcon className="h-5 w-5 shrink-0" />
-            <span>Open in Google Maps</span>
-          </a>
         </section>
       )}
-
-      {/* Listed by */}
-      <section className="space-y-4 border-t border-[var(--border)] pt-6">
-        <div>
-          <h2 className="text-[20px] font-bold text-[var(--ink)]">Listed by</h2>
-          <p className="mt-2 text-[20px] font-extrabold text-[var(--primary)]">
-            {broker.company_name}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-3">
-          {broker.phone && (
-            callHref ? (
-              <a
-                href={callHref}
-                className="pressable inline-flex min-h-[52px] items-center gap-2 rounded-[14px] border border-[var(--border)] bg-[#F6F3EE] px-4 py-2.5 text-[18px] font-semibold text-[var(--primary)] hover:bg-[#ECE8E1]"
-              >
-                <PhoneIcon className="h-5 w-5 shrink-0" />
-                <span>{broker.phone}</span>
-              </a>
-            ) : (
-              <p className="text-[18px] text-[var(--muted)]">{broker.phone}</p>
-            )
-          )}
-
-          {broker.youtube_url && (
-            <a
-              href={broker.youtube_url}
-              target="_blank"
-              rel="noreferrer"
-              className={buttonClasses({ variant: 'outline', size: 'lg' })}
-            >
-              <PlayIcon className="h-5 w-5 shrink-0 text-[#CC0000]" />
-              <span>Watch more tours on YouTube</span>
-            </a>
-          )}
-        </div>
-      </section>
 
       {/* Video tour lightbox player */}
       {videoLightboxOpen && videoId && (
